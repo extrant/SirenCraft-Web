@@ -12,8 +12,13 @@ export interface Setup {
   recipe: number; custom?: Custom;
   craftsmanship: number; control: number; cp: number; level: number;
   specialist: boolean; manipulation: boolean; enhancedGood: boolean;
-  banned: string[]; target: number; topOnly: boolean; initialQuality: number; goodChance: number;
+  banned: string[]; target: number; topOnly: boolean; initialQuality: number; goodChance: number; tuning?: Tuning;
 }
+
+/** 调过的求解参数，没调过的不写 */
+export interface Tuning { pace?: number; safeBelow?: number; timedPace?: number; depth?: number }
+/** 一个可调的参数，内容都在引擎的 Tuning.cs 里 */
+export interface Knob { id: keyof Tuning; name: string; unit: string; min: number; max: number; step: number; digits: number; default: number; about: string; presets: { name: string; value: number; note: string }[] }
 
 export interface State {
   progress: number; quality: number; durability: number; cp: number; step: number; condition: Condition; combo: 'None' | 'BasicTouch' | 'StandardTouch' | 'Observe';

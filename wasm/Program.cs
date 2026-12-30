@@ -35,6 +35,8 @@ public static partial class Bridge
         catch (Exception e) when (e is ArgumentException or NotSupportedException or JsonException) { return JsonSerializer.Serialize(new Failure(e.Message), Wire.Default.Failure); }
     }
 
+    /// <summary>有哪些参数可以调：名字、范围、说明和档位</summary>
+    [JSExport] internal static string Knobs() => JsonSerializer.Serialize([.. Knob.All], Wire.Default.KnobArray);
     [JSExport] internal static string Describe(string setup) => Safe(e => JsonSerializer.Serialize(e.Describe(Setup(setup)), Wire.Default.CraftInfo));
     [JSExport] internal static string Look(string setup, string state) => Safe(e => JsonSerializer.Serialize(e.Look(Setup(setup), State(state)), Wire.Default.Look));
     [JSExport] internal static string Branches(string setup, string state, string action) => Safe(e => JsonSerializer.Serialize(e.Branches(Setup(setup), State(state), Action(action)), Wire.Default.BranchArray));

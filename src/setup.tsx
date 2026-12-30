@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { foods, foodText, knownOdds, levels, recipeLevels, search, type Recipe } from './data';
 import { conditions, groups, jobs, skills } from './skills';
 import { Needs } from './needs';
+import { Knobs } from './knobs';
 import * as S from './store';
 import { Choice, Icon, Num, Orb, Switch, cx } from './ui';
 
@@ -136,7 +137,7 @@ export function SetupPage() {
       <Choice name="source" label="配方来源" value={mode} options={[['known', '游戏里的配方'], ['custom', '自定义']]} onChange={v => { if (v === 'custom') S.customize(S.info.value ?? undefined); else S.useCustom.value = false; }} />
       {mode === 'known' ? <><RecipePicker /><Facts /><div class="acts"><button class="btn small" onClick={() => { S.custom.value = null; S.customize(S.info.value ?? undefined); }}>拿它改成自定义</button></div></> : <><CustomForm /><Facts /></>}
     </section>
-    <Character /><Needs /><SkillFilter />
+    <Character /><Needs /><Knobs /><SkillFilter />
     <div class="acts wide end"><button class="btn" onClick={() => { back.current!(); close(); }}>取消</button><button class="btn primary" onClick={close}>用这套</button></div>
   </div>;
 }
@@ -147,6 +148,6 @@ export function Summary() {
   const line = (k: string, v: string | number) => <div><dt>{k}</dt><dd>{v}</dd></div>;
   return <>
     <section><h2>{S.title.value}</h2>{i ? <dl>{line('难度', i.maxProgress)}{line('品质', i.maxQuality)}{line('耐久', i.maxDurability)}</dl> : <p class="note">{S.problem.value || '正在读配方…'}</p>}</section>
-    <section><h2>{jobs[S.job.value]} {p.level} 级</h2><dl>{line('作业精度', t.craftsmanship)}{line('加工精度', t.control)}{line('制作力', t.cp)}{line('专家', p.specialist ? '开' : '关')}{S.banned.value.length > 0 && line('不用的技能', S.banned.value.length + ' 个')}</dl></section>
+    <section><h2>{jobs[S.job.value]} {p.level} 级</h2><dl>{line('作业精度', t.craftsmanship)}{line('加工精度', t.control)}{line('制作力', t.cp)}{line('专家', p.specialist ? '开' : '关')}{S.banned.value.length > 0 && line('不用的技能', S.banned.value.length + ' 个')}{Object.keys(S.tuning.value).length > 0 && line('求解参数', '调过')}</dl></section>
   </>;
 }

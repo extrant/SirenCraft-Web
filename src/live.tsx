@@ -5,6 +5,7 @@ import qrcode from 'qrcode-generator';
 import { trial } from './engine';
 import { Session, worthOf, type Mark } from './session';
 import { cond, conditions, groups, nameOf, skill, skills } from './skills';
+import { tuned } from './knobs';
 import * as S from './store';
 import type { Condition, State, Trial } from './types';
 import { Buffs, condName, cx, Dialog, EvalBar, Gauges, Icon, Num, Options, Orb, pct, Record, Roll, Switch, Tag, type Row } from './ui';
@@ -191,7 +192,7 @@ function EditState() {
 
 /** 链接里带上配方、人物和已经做的步骤；全在 # 后面，不会发给服务器 */
 export function shareLink() {
-  const x = { v: 1, r: S.recipeId.value, c: S.useCustom.value ? S.custom.value : undefined, j: S.useCustom.value ? S.customJob.value : undefined, p: S.panel.value, f: S.food.value, o: S.potion.value, b: S.banned.value.length ? S.banned.value : undefined, t: S.target.value || undefined, i: S.initialQuality.value || undefined, g: S.goodChance.value || undefined, s: live.start.value && JSON.stringify(live.start.value) !== JSON.stringify(live.info.value?.start) ? live.start.value : undefined, m: live.start.value ? live.marks().map(([a, k, c]) => [skill.get(a)!.index, k, conditions.findIndex(y => y.id === c)]) : undefined };
+  const x = { v: 1, r: S.recipeId.value, c: S.useCustom.value ? S.custom.value : undefined, j: S.useCustom.value ? S.customJob.value : undefined, p: S.panel.value, f: S.food.value, o: S.potion.value, b: S.banned.value.length ? S.banned.value : undefined, t: S.target.value || undefined, i: S.initialQuality.value || undefined, g: S.goodChance.value || undefined, u: Object.keys(S.tuning.value).length ? S.tuning.value : undefined, s: live.start.value && JSON.stringify(live.start.value) !== JSON.stringify(live.info.value?.start) ? live.start.value : undefined, m: live.start.value ? live.marks().map(([a, k, c]) => [skill.get(a)!.index, k, conditions.findIndex(y => y.id === c)]) : undefined };
   const bytes = new TextEncoder().encode(JSON.stringify(x)); let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
   return location.href.split('#')[0] + '#s=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -206,7 +207,7 @@ export function openLink() {
     S.pick(x.r); S.useCustom.value = !!x.c; if (x.c) { S.custom.value = x.c; S.customJob.value = +x.j || 0; }
     S.panels.value = { ...S.panels.value, any: x.p, [x.c ? +x.j || 0 : 'any']: x.p }; if (!x.c) shared = x.p;
     S.food.value = String(x.f ?? ''); S.potion.value = String(x.o ?? ''); S.banned.value = Array.isArray(x.b) ? x.b.filter((y: unknown) => typeof y === 'string' && skill.has(y)) : [];
-    S.target.value = +x.t || 0; S.initialQuality.value = +x.i || 0; S.goodChance.value = +x.g || 0; S.mode.value = 'live';
+    S.target.value = +x.t || 0; S.initialQuality.value = +x.i || 0; S.goodChance.value = +x.g || 0; S.tuning.value = tuned(x.u); S.mode.value = 'live';
     if (Array.isArray(x.m)) incoming = { start: x.s, marks: x.m.map(([a, k, c]: number[]) => [skills[a]?.id, k ? 1 : 0, conditions[c]?.id] as Mark).filter((y: Mark) => y[0] && y[2]) };
   } catch { S.say('这个链接不完整，打不开'); }
 }

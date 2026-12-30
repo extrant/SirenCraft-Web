@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import type { Branch, HqPlan, Info, Look, MacroNews, MacroReply, Move, NeedNews, NeedPart, NeedReply, Setup, Stat, State, Trial } from './types';
+import type { Branch, HqPlan, Info, Knob, Look, MacroNews, MacroReply, Move, NeedNews, NeedPart, NeedReply, Setup, Stat, State, Trial } from './types';
 
 declare const __ENGINE__: string;
 /** 0～1 的下载进度；1 表示可以用了 */
@@ -75,6 +75,8 @@ export const boot = () => quick.start().then(() => sessionStorage.removeItem('re
 });
 export const stopSlow = () => slow.stop();
 
+/** 有哪些求解参数可以调 */
+export const knobs = (): Promise<Knob[]> => quick.call('Knobs', []);
 export const describe = (s: Setup): Promise<Info> => quick.call('Describe', [s]);
 export const look = (s: Setup, st: State): Promise<Look> => quick.call('Look', [s, st]);
 export const branches = (s: Setup, st: State, a: string): Promise<Branch[]> => quick.call('Branches', [s, st, a]);

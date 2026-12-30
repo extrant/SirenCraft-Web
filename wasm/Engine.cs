@@ -46,7 +46,7 @@ public sealed class Engine(GameData data, ValueNet net)
             s = s.With(SolveService.WithGoodChance(s.ConditionOdds, q.GoodChance > 0 ? q.GoodChance : SolveService.UsualGoodChance));
         }
         var goal = q.Target > 0 ? Math.Clamp(q.Target, Math.Min(r.RequiredQuality, s.MaxQuality), s.MaxQuality) : s.Goal(r);
-        return new(r, s, new Advisor(_planner, r, s, goal, topOnly: q.TopOnly), goal, real);
+        return new(r, s, new Advisor(_planner, r, s, goal, topOnly: q.TopOnly, tuning: q.Tuning), goal, real);
     }
 
     private (Recipe, CraftSpec) Known(Setup q, Crafter crafter)
@@ -239,9 +239,10 @@ public sealed class Engine(GameData data, ValueNet net)
         StatTrial? Build(Stats s)
         {
             if (s.Craftsmanship < r.RequiredCraftsmanship || s.Control < r.RequiredControl) return null;
-            var x = q with { Craftsmanship = s.Craftsmanship, Control = s.Control, Cp = s.CP };
+            // 要打很多局，一律搜 2 层：3 层慢十倍，结果几乎一样
+            var x = q with { Craftsmanship = s.Craftsmanship, Control = s.Control, Cp = s.CP, Tuning = q.Tuning == null ? null : q.Tuning with { Depth = null } };
             var j = Make(x);
-            return new(j.Spec, j.Real, j.Advisor, new Advisor(_planner, j.Recipe, j.Spec, j.Goal, depth: 1, topOnly: x.TopOnly), Begin(x, j.Spec), j.Goal);
+            return new(j.Spec, j.Real, j.Advisor, new Advisor(_planner, j.Recipe, j.Spec, j.Goal, depth: 1, topOnly: x.TopOnly, tuning: x.Tuning), Begin(x, j.Spec), j.Goal);
         }
         var from = new Stats(Math.Max(q.Craftsmanship, r.RequiredCraftsmanship), Math.Max(q.Control, r.RequiredControl), q.Cp);
         var finder = new StatFinder(Build, want, progress == null ? null : n => progress(new(StatDto.From(n.Trying), n.Sure, n.Games, n.Reached, n.All)));

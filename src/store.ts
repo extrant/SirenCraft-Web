@@ -1,6 +1,6 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals';
 import { describe, loading } from './engine';
-import type { Custom, Info, Setup } from './types';
+import type { Custom, Info, Setup, Tuning } from './types';
 import { bonus, foods, recipes, recipeLevels, type Recipe } from './data';
 
 /** 存在本机的设置；坏掉的内容当作没有 */
@@ -50,6 +50,8 @@ export const total = computed(() => {
 });
 
 export const banned = saved<string[]>('banned', []);
+/** 调过的求解参数，不随配方变 */
+export const tuning = saved<Tuning>('tuning', {});
 /** 随配方走的几项，换配方就清掉 */
 export const target = saved('target', 0);
 export const initialQuality = saved('initialQuality', 0);
@@ -59,7 +61,7 @@ export const setup = computed<Setup>(() => {
   const p = panel.value, c = useCustom.value ? custom.value ?? undefined : undefined;
   return {
     recipe: c ? 0 : recipeId.value, custom: c, ...total.value, level: p.level, specialist: p.specialist, manipulation: p.manipulation, enhancedGood: p.enhancedGood,
-    banned: [...banned.value].sort(), target: target.value, topOnly: false, initialQuality: initialQuality.value, goodChance: goodChance.value,
+    banned: [...banned.value].sort(), target: target.value, topOnly: false, initialQuality: initialQuality.value, goodChance: goodChance.value, tuning: Object.keys(tuning.value).length ? tuning.value : undefined,
   };
 });
 export const title = computed(() => useCustom.value ? '自定义配方' : recipe.value?.name ?? '还没选配方');
@@ -99,6 +101,6 @@ export function say(text: string) { toast.value = text; clearTimeout(timer); tim
 
 /** 改配方之前记一份，点“取消”时原样放回去 */
 export function keep() {
-  const all: Signal<unknown>[] = [recipeId, useCustom, custom, customJob, panels, food, potion, banned, target, initialQuality, goodChance] as Signal<unknown>[], old = all.map(s => s.value);
+  const all: Signal<unknown>[] = [recipeId, useCustom, custom, customJob, panels, food, potion, banned, target, initialQuality, goodChance, tuning] as Signal<unknown>[], old = all.map(s => s.value);
   return () => batch(() => all.forEach((s, i) => { s.value = old[i]; }));
 }

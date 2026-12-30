@@ -122,6 +122,7 @@ code { font: 15px Consolas, monospace; overflow-wrap: anywhere; } summary { curs
 .total { padding: 12px 16px; border-radius: 6px; background: var(--well); } .total b { font-family: var(--num); font-size: 24px; }
 .level { display: grid; grid-template-columns: auto 1fr 2.4em; gap: 14px; align-items: center; } .level output { text-align: right; font-size: 21px; font-weight: 600; }
 .goal { display: grid; gap: 14px; padding-top: 16px; border-top: 1px solid var(--line); } .who > .btn { justify-self: start; align-self: flex-start; }
+.knobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 26px 36px; } .knob { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 10px; align-content: start; } .knob h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 18px; } .knob h3 small { font: 600 18px var(--num); color: var(--dim); } .fine { display: grid; grid-template-columns: 1fr 5.5em auto; gap: 12px; align-items: center; } .fine .num { text-align: right; } .fine span { min-width: 2.6em; color: var(--dim); }
 .filter { display: grid; grid-template-columns: repeat(auto-fill, minmax(182px, 1fr)); gap: 8px; }
 .filter label { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); line-height: 1.25; cursor: pointer; transition: background .15s; } .filter label:hover { background: var(--on); }
 .filter small { display: block; font-size: 14px; } .filter .icon { transition: opacity .2s, filter .2s; } .filter .off .icon { filter: grayscale(1); opacity: .4; } .filter .off > span:last-child { color: var(--dim); }
@@ -255,3 +256,4 @@ code { font: 15px Consolas, monospace; overflow-wrap: anywhere; } summary { curs
 }
 @media (hover: none) and (max-width: 820px) { .to-phone { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after, ::backdrop { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+ .knob .choice span { padding: 0 6px; }

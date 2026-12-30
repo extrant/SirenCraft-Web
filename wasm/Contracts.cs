@@ -51,6 +51,8 @@ public sealed record Setup
     public int InitialQuality { get; set; }
     /// <summary>普通配方出高品质的概率（0～1），0 表示默认</summary>
     public double GoodChance { get; set; }
+    /// <summary>用户调过的求解参数，没调过就没有</summary>
+    public Tuning? Tuning { get; set; }
 }
 
 public sealed record CraftInfo
@@ -176,5 +178,5 @@ public sealed record Failure(string Error);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Setup)), JsonSerializable(typeof(CraftInfo)), JsonSerializable(typeof(Look)), JsonSerializable(typeof(StateDto)), JsonSerializable(typeof(Move)), JsonSerializable(typeof(Branch[])),
- JsonSerializable(typeof(MacroReply)), JsonSerializable(typeof(MacroNews)), JsonSerializable(typeof(Trial)), JsonSerializable(typeof(HqPlan)), JsonSerializable(typeof(StatDto)), JsonSerializable(typeof(NeedReply)), JsonSerializable(typeof(NeedNews)), JsonSerializable(typeof(Failure)), JsonSerializable(typeof(CraftAction[])), JsonSerializable(typeof(StateDto[]))]
+ JsonSerializable(typeof(MacroReply)), JsonSerializable(typeof(MacroNews)), JsonSerializable(typeof(Trial)), JsonSerializable(typeof(HqPlan)), JsonSerializable(typeof(StatDto)), JsonSerializable(typeof(NeedReply)), JsonSerializable(typeof(NeedNews)), JsonSerializable(typeof(Failure)), JsonSerializable(typeof(Knob[])), JsonSerializable(typeof(CraftAction[])), JsonSerializable(typeof(StateDto[]))]
 public sealed partial class Wire : JsonSerializerContext;
