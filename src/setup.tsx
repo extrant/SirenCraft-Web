@@ -111,7 +111,6 @@ function SkillFilter() {
       return <label key={s.id} class={cx((lock || off.has(s.id)) && 'off')} for={'k-' + s.id}><input id={'k-' + s.id} type="checkbox" checked={!lock && !off.has(s.id)} disabled={!!lock} onChange={() => toggle(s.id)} /><Icon id={s.id} size={28} /><span>{s.name}{lock && <small>{lock}</small>}</span></label>;
     })}</div>
     <div class="acts"><button class="btn small" onClick={() => { S.banned.value = [...new Set([...S.banned.value, 'HastyTouch', 'DaringTouch', 'RapidSynthesis'])]; }}>不赌成功率</button>{off.size > 0 && <button class="btn small" onClick={() => { S.banned.value = []; }}>全部恢复</button>}</div>
-    {off.size > 0 && <p class="note warn">引擎没练过禁用技能的局，这时估出来的把握会偏高，所以禁了技能就不显示把握；各个技能的期望也偏高，只能用来比先后。</p>}
   </section>;
 }
 

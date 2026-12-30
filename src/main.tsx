@@ -8,6 +8,7 @@ import { read } from './data';
 import { boot, failed, loading } from './engine';
 import { live, LivePage, onReview, openLink } from './live';
 import { MacroPage } from './macro';
+import { NewsBar, NewsButton, NewsDialog } from './news';
 import { PracticePage, review, table } from './practice';
 import { ReviewPage } from './review';
 import { SetupPage, Summary } from './setup';
@@ -28,7 +29,7 @@ function Side() {
       <button key={id} aria-current={tabs[at]?.[0] === id ? 'page' : undefined} onClick={() => go(id)}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={d} /></svg>{name}</button>)}</nav>
     <div class="side-info"><Summary /></div>
     <button class="btn change" disabled={loading.value < 0.5} aria-pressed={S.configuring.value} onClick={() => { S.configuring.value = !S.configuring.value; window.scrollTo(0, 0); }}>改配方和属性</button>
-    <div class="side-end"><Choice name="theme" label="配色" value={S.theme.value} options={[['dark', '深色'], ['light', '浅色'], ['auto', '跟随']]} onChange={v => { S.theme.value = v; }} /></div>
+    <div class="side-end"><NewsButton /><Choice name="theme" label="配色" value={S.theme.value} options={[['dark', '深色'], ['light', '浅色'], ['auto', '跟随']]} onChange={v => { S.theme.value = v; }} /></div>
   </aside>;
 }
 
@@ -39,11 +40,13 @@ function App() {
     {failed.value ? <main class="fatal"><h1>求解引擎没能启动</h1><p>文件没下载完整，或者浏览器太旧。先刷新试试；还不行，就换较新的 Chrome、Edge、Firefox 或 Safari。</p><button class="btn primary" onClick={() => location.reload()}>刷新</button><p class="dim">{failed.value}</p></main>
       : <div class="shell"><Side />
         <main id="work" tabIndex={-1}>
+          <NewsBar />
           {loading.value < 1 && <p class="boot" role="status">正在准备求解引擎<progress max="1" value={loading.value} /></p>}
           <div key={view} class="view">{view === 'setup' ? <SetupPage /> : view === 'macro' ? <MacroPage /> : view === 'live' ? <LivePage /> : view === 'practice' ? <PracticePage /> : <ReviewPage />}</div>
-          <footer>全部在你的浏览器里计算，配置只存在这台设备上。游戏图标和数据 © SQUARE ENIX。<a href="./licenses.txt">第三方许可</a><a href="https://github.com/extrant/SirenCraft">GitHub</a></footer>
+          <footer>全部在你的浏览器里计算，配置只存在这台设备上。游戏图标和数据 © SQUARE ENIX。<NewsButton plain /><a href="./licenses.txt">第三方许可</a><a href="https://github.com/extrant/SirenCraft">GitHub</a></footer>
         </main>
       </div>}
+    <NewsDialog />
     <div class="toast" role="status">{S.toast.value}</div>
   </>;
 }

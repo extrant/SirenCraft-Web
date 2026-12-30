@@ -11,7 +11,7 @@
 
 ## 自己编译
 
-需要 .NET 10 SDK（装好 `wasm-tools` 工作负载）、Node 24，并把 SirenCraft 仓库的 `web` 分支放到 `engine/`。
+需要 .NET 10 SDK（装好 `wasm-tools` 工作负载）、Node 24，并把 SirenCraft 仓库放到 `engine/`。
 
 ```
 npm install

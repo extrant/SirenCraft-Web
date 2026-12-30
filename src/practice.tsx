@@ -120,8 +120,7 @@ export function PracticePage() {
               <section class="panel grow"><h2>选一个技能{h !== 'off' && !l && <small>正在算提示…</small>}</h2><Skills at={n} onUse={act} /></section></>}
           {table.error.value && <p class="note bad" role="alert">{table.error.value}</p>}
         </div><div class="stack aside">
-          <section class="panel"><h2>提示</h2><fieldset class="radios"><legend class="sr">提示</legend>{([['off', '不看提示'], ['light', '圈出推荐的技能'], ['full', '标出每个技能的期望']] as const).map(([v, t]) => <label key={v}><input type="radio" name="hint" checked={h === v} onChange={() => { hint.value = v; }} />{t}</label>)}</fieldset>
-            {table.setup.value!.banned.length > 0 && <p class="note">禁了技能，期望的数字偏高，只看先后。</p>}</section>
+          <section class="panel"><h2>提示</h2><fieldset class="radios"><legend class="sr">提示</legend>{([['off', '不看提示'], ['light', '圈出推荐的技能'], ['full', '标出每个技能的期望']] as const).map(([v, t]) => <label key={v}><input type="radio" name="hint" checked={h === v} onChange={() => { hint.value = v; }} />{t}</label>)}</fieldset></section>
           <section class="panel grow"><h2>制作记录<small>第 {table.seed.value} 号局</small></h2><Record rows={rows} follow />
             {!over && <><div class="acts split"><button class="btn" disabled={!n || auto.value} onClick={() => table.back()}>撤销</button><button class="btn" disabled={!l || auto.value || table.busy.value} onClick={() => l && act(l.best)}>引擎走一步</button></div>
               <div class="acts split"><button class="btn" disabled={!n || auto.value} onClick={again}>重新开始</button>{auto.value ? <button class="btn" onClick={() => { auto.value = false; }}>停</button> : <button class="btn" onClick={run}>引擎做到底</button>}</div>

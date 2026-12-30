@@ -1,0 +1,54 @@
+import { computed, signal } from '@preact/signals';
+import { live } from './live';
+import { mode, panels, saved } from './store';
+import { Dialog } from './ui';
+
+/** 更新公告，新的写在最上面。title 会出现在页面顶上的提示里，写用户能得到什么。旧的不要删，已读是按条数记的。 */
+const news: { date: string; title: string; items: string[] }[] = [
+  {
+    date: '2026-12-30', title: '不用某些技能时，也能给出靠得住的建议', items: [
+      '引擎专门练过禁用技能的局：禁掉比尔格、改革、阔步这类技能后，打法更好，成功率更高。',
+      '禁了技能也照常显示把握；没什么希望的会直说，不再虚报。',
+    ],
+  },
+  {
+    date: '2026-12-30', title: '宏做不满时，告诉你最少放几个 HQ 素材', items: [
+      '算宏够不到目标时，会算出最少放哪几个 HQ 素材就够，点一下填进初期品质。',
+      '操练台里 90 级以上的普通配方，按实机记录的 12% 出高品质，手感更接近游戏。',
+    ],
+  },
+  {
+    date: '2026-12-30', title: '宏算好后，可以继续找步数更少的', items: [
+      '算宏多了“继续优化至更少的步数”，品质不会降。',
+      '收藏品标出每一档的位置，和离下一档还差多少收藏价值。',
+      '修好网页更新后求解引擎可能启动不了的问题。',
+    ],
+  },
+  { date: '2026-12-30', title: '网页版上线', items: ['算宏、实时求解、操练台、复盘，都在浏览器里计算，不用装插件。'] },
+];
+
+const seen = saved('news', 0);
+// 第一次来的人没有“更新”可言，不提示。填过属性的才算来过
+if (!seen.value && !Object.keys(panels.value).length) seen.value = news.length;
+const unread = computed(() => Math.max(0, news.length - seen.value));
+/** 打开时有几条没看过；null 是没打开 */
+const reading = signal<number | null>(null);
+const open = () => { reading.value = unread.value; seen.value = news.length; };
+
+/** 有新内容时页面顶上的一条提示；正在搓的时候不打扰 */
+export function NewsBar() {
+  if (!unread.value || (mode.value === 'live' && live.start.value && !live.over.value)) return null;
+  return <div class="news-bar" role="status"><p><b>有更新</b>{news[0].title}</p><button class="btn small" onClick={open}>看看</button><button class="btn quiet small" onClick={() => { seen.value = news.length; }}>知道了</button></div>;
+}
+
+export const NewsButton = ({ plain }: { plain?: boolean }) =>
+  <button class={plain ? 'link' : 'btn quiet news-open'} onClick={open}>更新公告{!plain && unread.value > 0 && <i title={`${unread.value} 条没看过`} />}</button>;
+
+export function NewsDialog() {
+  const fresh = reading.value;
+  if (fresh === null) return null;
+  return <Dialog title="更新公告" onClose={() => { reading.value = null; }}>
+    <ol class="news">{news.map((n, i) => <li key={news.length - i}><h3>{n.title}{i < fresh && <b>新</b>}</h3><time dateTime={n.date}>{n.date.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$1 年 $2 月 $3 日')}</time>
+      <ul>{n.items.map(t => <li key={t}>{t}</li>)}</ul></li>)}</ol>
+  </Dialog>;
+}
