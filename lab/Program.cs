@@ -47,6 +47,31 @@ else if (args[0] == "short")
             Console.WriteLine($"{name} {id} {r.Name} {m.Actions.Length} 步 {m.Seconds}s 品质 {two.Counts(m)} -> {(x == null ? "没有更短的" : $"{x.Actions.Length} 步 {x.Seconds}s 品质 {two.Counts(x)}")}  用了 {time:0.0}s {(ok ? "" : "!!不对")}");
         }
 }
+else if (args[0] == "hq")
+{
+    // hq 数据 [配方,配方]：宏做不满的配方，按算出的最少 HQ 素材填初期品质，原来的宏和重新算的宏都要达标；少放任何一个就不够
+    var ids = args.Length > 2 ? [.. args[2].Split(',').Select(int.Parse)] : data.Suite.Where(x => !data.Recipes[x.Recipe].ExpertFlag).Select(x => x.Recipe).Distinct().ToArray();
+    int shortOf = 0, fixedUp = 0, hopeless = 0, bad = 0;
+    foreach (var (name, stats, expert) in new[] { ("bare", new Stats(5404, 4923, 677), false), ("high", new Stats(5811, 5576, 776), false), ("spec", new Stats(5831, 5596, 791), true) })
+        foreach (var id in ids)
+        {
+            var r = data.Recipes[id]; var s = CraftFactory.Create(data, r, Crafter.FromTotal(stats, 100, expert)); var goal = s.Goal(r);
+            var m = new MacroSolver(planner, s).Solve(goal, Math.Min(goal, s.MinimumQuality));
+            if (m == null || m.End.Quality >= goal) continue;
+            shortOf++;
+            var need = goal - m.End.Quality;
+            if (CraftFactory.FewestHq(r, s.MaxQuality, need) is not { } plan) { hopeless++; Console.WriteLine($"{name} {id} {r.Name} 宏 {m.End.Quality} / {goal}，素材全 HQ 也不够（{CraftFactory.InitialQuality(r, s.MaxQuality, [.. r.Ingredients.Select(g => g.Amount)])}）"); continue; }
+            var q = CraftFactory.InitialQuality(r, s.MaxQuality, plan);
+            var start = Simulator.Initial(s) with { Quality = q };
+            var same = new MacroSolver(planner, s, start).Run(m.Actions);
+            var again = new MacroSolver(planner, s, start).Solve(goal, Math.Min(goal, s.MinimumQuality));
+            var less = Enumerable.Range(0, plan.Length).Where(i => plan[i] > 0).Select(i => { var x = (int[])plan.Clone(); x[i]--; return CraftFactory.InitialQuality(r, s.MaxQuality, x); }).Max();
+            var ok = same != null && same.End.Progress >= s.MaxProgress && same.End.Quality >= goal && again != null && again.End.Quality >= goal && less < need;
+            if (ok) fixedUp++; else bad++;
+            Console.WriteLine($"{name} {id} {r.Name} 宏 {m.End.Quality} / {goal} 差 {need}，放 {string.Join("、", plan.Select((n, i) => (n, i)).Where(x => x.n > 0).Select(x => $"{r.Ingredients[x.i].Item}×{x.n}"))} 得 {q}：原宏 {same?.End.Quality}，重算 {again?.End.Quality}（{m.Actions.Length} → {again?.Actions.Length} 步），少放一个最多 {less}{(ok ? "" : "  !!不对")}");
+        }
+    Console.WriteLine($"做不满 {shortOf}，放 HQ 后达标 {fixedUp}，全 HQ 也不够 {hopeless}，不对 {bad}");
+}
 else if (args[0] == "ban")
 {
     var n = int.Parse(args[2]);

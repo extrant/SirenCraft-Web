@@ -1,11 +1,11 @@
 import { effect, signal, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { Cancelled, macro, play, shorter, stopSlow, worst } from './engine';
-import { hqPercent } from './data';
+import { Cancelled, hq, macro, play, shorter, stopSlow, worst } from './engine';
+import { hqPercent, itemNames } from './data';
 import { fromText, macroDefaults, secondsOf, toMacros } from './macrotext';
 import { nameOf, skill } from './skills';
 import * as S from './store';
-import type { Info, MacroNews, MacroReply, Setup, State } from './types';
+import type { HqPlan, Info, MacroNews, MacroReply, Setup, State } from './types';
 import { buffsOf, copy, cx, Gauges, hasTiers, Icon, Roll, Switch, tierName, tierText } from './ui';
 
 interface Result { key: string; info: Info; actions: string[]; states: State[]; worst: number; own: boolean; reached: boolean; guard: boolean;
@@ -85,6 +85,30 @@ async function shorten() {
 }
 const stop = () => { stopSlow(); search.value = null; };
 
+/** 宏做得完但够不到目标时，最少放几个 HQ 素材能补上。宏不变，初期品质多多少，最后的品质就多多少 */
+const short = signal<{ of: Result; need: number; plan: HqPlan } | null>(null);
+effect(() => {
+  const r = result.value, busy = search.value;
+  if (short.peek()?.of === r) return;
+  short.value = null;
+  if (!r || busy || r.reached || (r.guard && r.worst < 0)) return;
+  const setup: Setup = JSON.parse(r.key)[0], end = r.states.at(-1)!;
+  if (setup.custom || end.progress < r.info.maxProgress || r.info.fullHq <= setup.initialQuality) return;
+  const need = setup.initialQuality + r.info.goal - (r.guard ? r.worst : end.quality);
+  hq(setup, need).then(plan => { if (result.peek() === r) short.value = { of: r, need, plan }; }, () => { /* 提示而已，算不出就不显示 */ });
+});
+/** 填好初期品质，等配方数值跟着更新了再重新算 */
+let refill = 0;
+effect(() => { const s = S.ready.value; if (refill && s?.initialQuality === refill) { refill = 0; queueMicrotask(solve); } });
+function Hq({ r }: { r: Result }) {
+  const h = short.value;
+  if (!h || h.of !== r || !h.plan.full) return null;
+  const p = h.plan, use = p.items.filter(x => x.hq > 0);
+  if (!p.quality) return <p class="note">素材全用 HQ（初期品质 {p.full}）也还差 {h.need - p.full}。</p>;
+  return <p class="note good bar"><span>放 HQ 素材就够了：<b>{use.map(x => `${itemNames.value.get(x.item) ?? `物品 ${x.item}`} ${x.hq} 个`).join('、')}</b>，初期品质 {p.quality}。这是最少的放法。</span>
+    <button class="btn small" onClick={() => { refill = p.quality; S.initialQuality.value = p.quality; }}>填进初期品质，重新算</button></p>;
+}
+
 /** 照着别人的宏走一遍，全程通常球色 */
 async function follow(text: string) {
   const setup = S.ready.value, info = S.info.value;
@@ -155,7 +179,7 @@ function Verdict({ r }: { r: Result }) {
     <dl class="figures">{hasTiers(i) ? fig('收藏价值', Math.floor(end.quality / 10)) : fig('HQ 率', hqPercent(end.quality, i.maxQuality) + '%')}{fig('步', r.actions.length)}{fig('秒', secondsOf(r.actions, options.value.extra))}</dl></div>
     {i.maxQuality > 0 && <Ruler q={end.quality} low={black ? r.worst : -1} max={i.maxQuality} goal={i.goal} info={i} />}
     {hasTiers(i) && <p class="tier-text">{tierText(i, end.quality)}{black && i.tiers.some(t => t > 0 && end.quality >= t && r.worst < t) && '；撞上黑球可能掉档'}</p>}
-    {r.own && r.reached && !r.guard && black && r.worst < i.goal && <p class="note warn">撞上黑球时可能不达标，最坏只有 {r.worst}。想要稳，打开“防黑球”再算。</p>}</>;
+    {r.own && r.reached && !r.guard && black && r.worst < i.goal && <p class="note warn">撞上黑球时可能不达标，最坏只有 {r.worst}。想要稳，打开“防黑球”再算。</p>}<Hq r={r} /></>;
 }
 
 const tint: Record<string, string> = { 推进展: 'progress', 加品质: 'quality', 增益: 'buff', 保耐久: 'durability' };

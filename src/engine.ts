@@ -1,12 +1,12 @@
 import { signal } from '@preact/signals';
-import type { Branch, Info, Look, MacroNews, MacroReply, Move, Setup, State, Trial } from './types';
+import type { Branch, HqPlan, Info, Look, MacroNews, MacroReply, Move, Setup, State, Trial } from './types';
 
 declare const __ENGINE__: string;
 /** 0～1 的下载进度；1 表示可以用了 */
 export const loading = signal(0);
 export const failed = signal('');
 
-const files = ['rlvl.tsv', 'level_adjust.tsv', 'recipes.tsv', 'missions.tsv', 'consumables.tsv', 'gear.tsv', 'materia.tsv', 'actions.tsv', 'action_ids.tsv', 'action_icons.tsv', 'suite.tsv', 'condition_odds.tsv', 'expert.net'];
+const files = ['rlvl.tsv', 'level_adjust.tsv', 'recipes.tsv', 'items.tsv', 'missions.tsv', 'consumables.tsv', 'gear.tsv', 'materia.tsv', 'actions.tsv', 'action_ids.tsv', 'action_icons.tsv', 'suite.tsv', 'condition_odds.tsv', 'expert.net'];
 let data: Promise<Record<string, ArrayBuffer>> | undefined;
 /** 数据只下载一次，两个 Worker 和配方搜索共用 */
 export const load = () => data ??= (async () => {
@@ -84,6 +84,8 @@ export const macro = (s: Setup, width: number, most: number, guard: boolean, pro
 /** 不降品质，找步数更少的；没有就返回空的 */
 export const shorter = (s: Setup, actions: string[], width: number, guard: boolean, progress?: (p: MacroNews) => void): Promise<MacroReply> => slow.call('Shorten', [s, actions, width, guard], progress);
 export const worst = (s: Setup, actions: string[]): Promise<number> => quick.call('Worst', [s, actions]);
+/** 初期品质至少要 need 时，最少放哪几个 HQ 素材 */
+export const hq = (s: Setup, need: number): Promise<HqPlan> => quick.call('Hq', [s, need]);
 /** 分几批做，好显示进度、也能中途取消 */
 export async function trial(s: Setup, actions: string[] | null, from: State | null, runs: number, batch: number, progress?: (t: Trial) => void): Promise<Trial> {
   let sum: Trial | undefined;

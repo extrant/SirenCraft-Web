@@ -24,7 +24,7 @@ export interface State {
 
 export interface Info {
   maxProgress: number; maxQuality: number; maxDurability: number; maxCp: number; baseProgress: number; baseQuality: number; goal: number; minimumQuality: number;
-  tiers: number[]; expert: boolean; trainedEye: boolean; odds: number[]; problems: string[]; start: State;
+  tiers: number[]; expert: boolean; trainedEye: boolean; odds: number[]; fullHq: number; problems: string[]; start: State;
 }
 
 export interface Skill { action: string; error?: string; cp: number; durability: number; success: number; progress: number; quality: number; keeps: boolean }
@@ -38,4 +38,6 @@ export interface Look {
 export interface Move { state: State; success: boolean; odds: number; outcome: Outcome; successRate: number; skill: Skill; nextOdds: number[] }
 export interface MacroReply { actions: string[]; seconds: number; quality: number; worst: number; reached: boolean; states: State[]; thinkMs: number }
 export interface MacroNews { round: number; goal: number; step: number; width: number; seen: number; failed: number; best?: MacroReply; most: number }
+/** 最少放几个 HQ 素材。quality 是这样放得到的初期品质，凑不够时是 0；full 是全放 HQ 的初期品质 */
+export interface HqPlan { quality: number; full: number; items: { item: number; amount: number; hq: number }[] }
 export interface Trial { runs: number; reached: number; made: number; broken: number; stuck: number; quality: number; worst: number; hqPercent: number; steps: number; seconds: number; spread: number[] }

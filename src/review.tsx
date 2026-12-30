@@ -53,7 +53,7 @@ export function ReviewPage() {
       <div class="acts split"><button class="btn" disabled={!bad.some(x => x[1] < at)} onClick={() => jump(-1)}>上一处失误</button><button class="btn" disabled={!bad.some(x => x[1] > at)} onClick={() => jump(1)}>下一处失误</button></div>
       <button class="btn" disabled={!l} onClick={() => { quiz.value = true; }}>不看答案，自己选一次</button>
       <Gauges st={here} info={info} /></section>
-    <Options l={l} mine={p.action} />
+    <Options l={l} mine={p.action} rough={setup.banned.length > 0} />
     <section class="panel"><h2>再做一次</h2><p>同一个配方，球色重新随机。</p><div class="acts split"><button class="btn" disabled={!S.ready.value} onClick={() => { begin(); S.mode.value = 'practice'; }}>开始</button><button class="btn" onClick={() => { opening.value = true; }}>导入真实对局</button></div></section>
   </div></div>{quiz.value && <Quiz i={at} onClose={() => { quiz.value = false; }} />}{dialog}</div>;
 }

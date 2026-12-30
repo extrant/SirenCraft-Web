@@ -45,6 +45,7 @@ public static partial class Bridge
     [JSExport] internal static string Shorten(string setup, string macro, int width, bool guard, [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> progress)
         => Safe(e => JsonSerializer.Serialize(e.Shorten(Setup(setup), Actions(macro) ?? [], width, guard, p => progress(JsonSerializer.Serialize(p, Wire.Default.MacroNews))), Wire.Default.MacroReply));
     [JSExport] internal static string Worst(string setup, string macro) => Safe(e => e.Worst(Setup(setup), Actions(macro) ?? []).ToString());
+    [JSExport] internal static string Hq(string setup, int need) => Safe(e => JsonSerializer.Serialize(e.Hq(Setup(setup), need), Wire.Default.HqPlan));
     [JSExport] internal static string Try(string setup, string macro, string state, int runs, int seed)
         => Safe(e => JsonSerializer.Serialize(e.Try(Setup(setup), Actions(macro), state.Length == 0 ? null : State(state), runs, seed), Wire.Default.Trial));
 }

@@ -18,6 +18,7 @@ const picking = signal(false), editing = signal(false), linking = signal(false);
 const small = signal(false);
 const canPip = () => 'documentPictureInPicture' in window;
 
+const blind = () => (live.setup.value?.banned.length ?? 0) > 0;
 const used = () => other.value ?? live.current.value?.best ?? 'None';
 const infoOf = (id: string) => live.current.value?.skills.find(s => s.action === id);
 
@@ -101,7 +102,7 @@ function Mini({ win }: { win: Window }) {
   const l = live.current.value, st = live.latest.value, info = live.info.value;
   if (!st || !info) return <p class="note">还没开始。</p>;
   if (live.over.value) return <Ending mini />;
-  return <div class="mini-pad"><div class="mini-top"><EvalBar v={l && worthOf(l)} /><div><Tag c={st.condition} k={live.length.value} /><Suggest size={46} /></div></div>
+  return <div class="mini-pad"><div class="mini-top"><EvalBar v={l && worthOf(l)} off={blind()} /><div><Tag c={st.condition} k={live.length.value} /><Suggest size={46} /></div></div>
     <Hit name="hit-mini" /><Balls mini /><Sure mini />
     <div class="acts"><button class="btn" disabled={!live.length.value} onClick={undo}>撤销</button>{other.value && <button class="btn" onClick={own}>改回建议的</button>}</div>
     {live.error.value && <p class="note bad" role="alert">{live.error.value}</p>}</div>;
@@ -113,7 +114,8 @@ function Pad() {
   if (live.over.value) return <section class="panel"><Ending /></section>;
   const cost = k && [k.progress && `进展 +${k.progress}`, k.quality && `品质 +${Math.min(k.quality, info.maxQuality - st.quality)}`, k.durability && `耐久 −${k.durability}`, k.cp && `制作力 −${k.cp}`, k.success < 1 ? `成功率 ${pct(k.success)}` : '必定成功'].filter(Boolean).join('，');
   const tiers = l ? [...l.tiers].reverse().filter((t, n, all) => t.quality > 0 && (n === 0 || n === all.length - 1 || info.tiers.includes(t.quality))) : [];
-  const odds = l && (tiers.length ? '品质 ' + tiers.map(t => `${t.quality} 有 ${pct(t.chance)}`).join('，') : `达标 ${pct(l.chance)}`) + `，还要约 ${Math.round(l.seconds)} 秒`;
+  // 引擎没练过禁用技能的局，这时估的把握偏高得离谱，干脆不显示
+  const odds = l && (blind() ? '禁用了技能，不显示把握' : tiers.length ? '品质 ' + tiers.map(t => `${t.quality} 有 ${pct(t.chance)}`).join('，') : `达标 ${pct(l.chance)}`) + `，还要约 ${Math.round(l.seconds)} 秒`;
   return <>
     <section class="panel say"><p class="say-now">第 {st.step} 步<Tag c={st.condition} big k={live.length.value} />{other.value && <span>你用的是这个</span>}</p><Suggest size={72} />
       <p class="cost">{l && a !== 'None' ? <>{cost}<br /><span>{odds}</span></> : <br />}</p></section>
@@ -250,8 +252,8 @@ export function LivePage() {
       <div class="acts"><button class="btn primary" disabled={!i} onClick={() => begin()}>从头开始</button><button class="btn" disabled={!i} onClick={() => { editing.value = true; }}>已经做到一半了</button></div></section>
       : <>
         {stale && <p class="note warn bar">配方或属性改过了，这一局还按开始时的算。<button class="btn small" onClick={() => begin()}>按新的重来</button></p>}
-        <div class="desk"><EvalBar v={live.over.value ? live.worthAt(live.length.value) : l && worthOf(l)} /><div class="stack"><Pad /></div>
-          <div class="stack aside">{!live.over.value && <Options l={l} mine={other.value ?? undefined} />}
+        <div class="desk"><EvalBar v={live.over.value ? live.worthAt(live.length.value) : l && worthOf(l)} off={blind() && !live.over.value} /><div class="stack"><Pad /></div>
+          <div class="stack aside">{!live.over.value && <Options l={l} mine={other.value ?? undefined} rough={blind()} />}
             <section class="panel grow"><h2>制作记录<small>点一步可以改</small></h2><Record rows={rows} follow onPick={k => { ply.value = k; }} />
               <div class="acts split"><button class="btn" onClick={() => begin()}>从头再来</button><button class="btn" onClick={() => live.clear()}>结束这一局</button></div></section></div></div>
       </>}
