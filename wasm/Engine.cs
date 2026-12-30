@@ -7,7 +7,12 @@ namespace SirenCraft.Web;
 /// <summary>网页要的全部计算。不碰浏览器，所以本机也能测。</summary>
 public sealed class Engine(GameData data, ValueNet net)
 {
-    private sealed record Job(Recipe Recipe, CraftSpec Spec, Advisor Advisor, int Goal);
+    /// <param name="Spec">求解用的</param>
+    /// <param name="Real">抽球色用的：普通配方出高品质的概率按实机记录，其余和 <paramref name="Spec"/> 一样</param>
+    private sealed record Job(Recipe Recipe, CraftSpec Spec, Advisor Advisor, int Goal, CraftSpec Real)
+    {
+        public void Deconstruct(out Recipe recipe, out CraftSpec spec, out Advisor advisor, out int goal) => (recipe, spec, advisor, goal) = (Recipe, Spec, Advisor, Goal);
+    }
 
     private readonly Planner _planner = new(net) { TimePrice = Planner.UsualTimePrice };
     private readonly Dictionary<string, Job> _jobs = [];
@@ -23,20 +28,19 @@ public sealed class Engine(GameData data, ValueNet net)
         if (q.Cp > 2000 || q.Craftsmanship > 20000 || q.Control > 20000) throw new ArgumentException("人物属性太大，检查一下有没有多打一位");
         var crafter = Crafter.FromTotal(new(q.Craftsmanship, q.Control, q.Cp), q.Level, q.Specialist, q.Manipulation, q.EnhancedGood);
         var (r, s) = q.Custom is { } c ? Build(c, q) : Known(q, crafter);
-        var good = q.GoodChance > 0 ? q.GoodChance : (q.Custom?.Level ?? data.LevelRow(r, q.Level).Level) >= 90 ? SolveService.UsualGoodChance : 0;
-        if (good > 0 && !s.Expert && q.Custom?.Odds == null && s.ConditionOdds[(int)Condition.Good] > 0)
-        {
-            var odds = (double[])s.ConditionOdds.Clone();
-            odds[(int)Condition.Excellent] *= good / odds[(int)Condition.Good];
-            odds[(int)Condition.Good] = good;
-            odds[0] = 1 - odds[(int)Condition.Good] - odds[(int)Condition.Excellent];
-            s = s.With(odds);
-        }
         // 制作是收尾的最后手段，不许禁
         s = s.With(banned: q.Banned.Where(a => a is not (CraftAction.None or CraftAction.BasicSynthesis)).Aggregate(0UL, (m, a) => m | 1UL << (int)a));
+        // 用户自己填了概率，求解和抽球色都用填的；没填时求解按 18%，抽球色按实机的 12%
+        var high = (q.Custom?.Level ?? data.LevelRow(r, q.Level).Level) >= 90;
+        var real = s;
+        if (!s.Expert && q.Custom?.Odds == null && s.ConditionOdds[(int)Condition.Good] > 0 && (q.GoodChance > 0 || high))
+        {
+            real = s.With(SolveService.WithGoodChance(s.ConditionOdds, q.GoodChance > 0 ? q.GoodChance : SolveService.RealGoodChance));
+            s = s.With(SolveService.WithGoodChance(s.ConditionOdds, q.GoodChance > 0 ? q.GoodChance : SolveService.UsualGoodChance));
+        }
         var goal = q.Target > 0 ? Math.Clamp(q.Target, Math.Min(r.RequiredQuality, s.MaxQuality), s.MaxQuality) : s.Goal(r);
         if (_jobs.Count > 64) _jobs.Clear();
-        return _jobs[key] = new(r, s, new Advisor(_planner, r, s, goal, topOnly: q.TopOnly), goal);
+        return _jobs[key] = new(r, s, new Advisor(_planner, r, s, goal, topOnly: q.TopOnly), goal, real);
     }
 
     private (Recipe, CraftSpec) Known(Setup q, Crafter crafter)
@@ -79,7 +83,8 @@ public sealed class Engine(GameData data, ValueNet net)
 
     public CraftInfo Describe(Setup q)
     {
-        var (r, s, _, goal) = Get(q);
+        var job = Get(q);
+        var (r, s, _, goal) = job;
         var problems = new List<string>();
         if (q.Craftsmanship < r.RequiredCraftsmanship) problems.Add($"作业精度不够开工：需要 {r.RequiredCraftsmanship}，现在 {q.Craftsmanship}");
         if (q.Control < r.RequiredControl) problems.Add($"加工精度不够开工：需要 {r.RequiredControl}，现在 {q.Control}");
@@ -88,7 +93,8 @@ public sealed class Engine(GameData data, ValueNet net)
         return new()
         {
             MaxProgress = s.MaxProgress, MaxQuality = s.MaxQuality, MaxDurability = s.MaxDurability, MaxCp = s.MaxCP, BaseProgress = s.BaseProgress, BaseQuality = s.BaseQuality, Goal = goal, MinimumQuality = s.MinimumQuality,
-            Tiers = [s.Tiers.Low, s.Tiers.Mid, s.Tiers.High], Expert = s.Expert, TrainedEye = s.TrainedEyeAllowed, Odds = s.ConditionOdds, Problems = [.. problems], Start = StateDto.From(Begin(q, s)),
+            Tiers = [s.Tiers.Low, s.Tiers.Mid, s.Tiers.High], Expert = s.Expert, TrainedEye = s.TrainedEyeAllowed, Odds = job.Real.ConditionOdds,
+            FullHq = q.Custom == null ? CraftFactory.InitialQuality(r, s.MaxQuality, [.. r.Ingredients.Select(g => g.Amount)]) : 0, Problems = [.. problems], Start = StateDto.From(Begin(q, s)),
         };
     }
 
@@ -130,7 +136,8 @@ public sealed class Engine(GameData data, ValueNet net)
     /// <summary>用一个技能。成败和下一球色由调用处给出，或者给两个 0～1 的随机数代它抽。</summary>
     public Move Play(Setup q, StateDto at, CraftAction a, bool success, Condition next, double successRoll, double conditionRoll)
     {
-        var (_, s, _, _) = Get(q);
+        // 这里是真的在做（或者替游戏抽），球色概率用真实的
+        var s = Get(q).Real;
         var st = Read(at, s);
         if (Simulator.Check(s, st, a) is var e && e != ActionError.None) throw new ArgumentException($"{ActionInfo.Of(a).Name}：{Text.Of(e)}");
         var skill = SkillOf(s, st, a);
@@ -200,10 +207,25 @@ public sealed class Engine(GameData data, ValueNet net)
         return new MacroSolver(_planner, s, Begin(q, s)).Run(macro)?.Worst ?? -1;
     }
 
+    /// <summary>
+    /// 初期品质至少要 <paramref name="need"/> 时，最少放哪几个 HQ 素材。凑不够时 <see cref="HqPlan.Quality"/> 是 0，
+    /// <see cref="HqPlan.Full"/> 是全放 HQ 能有多少；没有能放 HQ 的素材时两个都是 0。
+    /// </summary>
+    public HqPlan Hq(Setup q, int need)
+    {
+        var (r, s, _, _) = Get(q);
+        if (q.Custom != null) return new();
+        var g = r.Ingredients;
+        var full = CraftFactory.InitialQuality(r, s.MaxQuality, [.. g.Select(x => x.Amount)]);
+        if (CraftFactory.FewestHq(r, s.MaxQuality, need) is not { } plan) return new() { Full = full };
+        return new() { Full = full, Quality = CraftFactory.InitialQuality(r, s.MaxQuality, plan), Items = [.. g.Select((x, i) => new HqItem(x.Item, x.Amount, plan[i])).Where((_, i) => g[i].CanBeHq)] };
+    }
+
     /// <summary>重复很多局。<paramref name="macro"/> 为 null 时由求解器每步现算。</summary>
     public Trial Try(Setup q, CraftAction[]? macro, StateDto? from, int runs, int seed)
     {
-        var (_, s, advisor, goal) = Get(q);
+        var (_, _, advisor, goal) = Get(q);
+        var s = Get(q).Real;
         var start = from == null ? Begin(q, s) : Read(from, s);
         int reached = 0, made = 0, broken = 0, stuck = 0, worst = int.MaxValue; double quality = 0, hq = 0, steps = 0, seconds = 0;
         var spread = new int[10];

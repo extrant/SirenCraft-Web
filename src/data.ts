@@ -12,6 +12,8 @@ export interface Stats { craftsmanship: number; control: number; cp: number }
 export const recipes = signal(new Map<number, Recipe>());
 export const recipeLevels = signal<Level[]>([]);
 export const foods = signal(new Map<string, Food>());
+/** 能放 HQ 的素材的名字 */
+export const itemNames = signal(new Map<number, string>());
 /** 每个等级大致的属性，不吃食药 */
 export const levels = signal<[number, number, number][]>([]);
 /** 有概率数据的球色组合 */
@@ -37,6 +39,7 @@ export async function read() {
       requiredQuality: r.n('required_quality'), materialFactor: r.n('material_factor'), mission: r.n('mission') > 0, missionAction: r.n('mission_action'), missionCharges: r.n('mission_charges'), patch: r.n('patch'), status: r.n('required_status') > 0, percentTiers: r.b('tiers_are_percent'), worth: [r.n('tier2_worth'), r.n('tier1_worth')],
     }];
   }));
+  itemNames.value = new Map([...table(d['items.tsv'])].map(r => [r.n('id'), r.s('name')]));
   foods.value = new Map([...table(d['consumables.tsv'])].map(r => {
     const f: Food = { key: r.s('item') + ':' + r.s('hq'), name: r.s('name') + (r.b('hq') ? ' HQ' : ''), hq: r.b('hq'), potion: r.s('kind') === 'potion', ilvl: r.n('ilvl'), craft: [r.n('craft_pct'), r.n('craft_max')], control: [r.n('control_pct'), r.n('control_max')], cp: [r.n('cp_pct'), r.n('cp_max')] };
     return [f.key, f];

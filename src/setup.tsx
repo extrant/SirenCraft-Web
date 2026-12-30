@@ -1,7 +1,7 @@
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { foods, foodText, knownOdds, levels, recipeLevels, search, type Recipe } from './data';
-import { conditions, core, groups, jobs, nameOf, skills } from './skills';
+import { conditions, groups, jobs, skills } from './skills';
 import * as S from './store';
 import { Choice, Icon, Num, Orb, Switch, cx } from './ui';
 
@@ -102,7 +102,7 @@ function Character() {
 }
 
 function SkillFilter() {
-  const p = S.panel.value, off = new Set(S.banned.value), risky = S.banned.value.filter(x => core.has(x));
+  const p = S.panel.value, off = new Set(S.banned.value);
   const why = (s: typeof skills[number]) => s.kind === 'mission' ? '' : p.level < s.level ? `${s.level} 级才学会` : s.kind === 'specialist' && !p.specialist ? '专家才能用' : s.id === 'Manipulation' && !p.manipulation ? '没学' : '';
   const toggle = (id: string) => { S.banned.value = off.has(id) ? S.banned.value.filter(x => x !== id) : [...S.banned.value, id]; };
   return <section class="panel wide"><h2>可以用的技能<small>{off.size ? `不用 ${off.size} 个` : '不想用的取消勾选'}</small></h2>
@@ -111,19 +111,19 @@ function SkillFilter() {
       return <label key={s.id} class={cx((lock || off.has(s.id)) && 'off')} for={'k-' + s.id}><input id={'k-' + s.id} type="checkbox" checked={!lock && !off.has(s.id)} disabled={!!lock} onChange={() => toggle(s.id)} /><Icon id={s.id} size={28} /><span>{s.name}{lock && <small>{lock}</small>}</span></label>;
     })}</div>
     <div class="acts"><button class="btn small" onClick={() => { S.banned.value = [...new Set([...S.banned.value, 'HastyTouch', 'DaringTouch', 'RapidSynthesis'])]; }}>不赌成功率</button>{off.size > 0 && <button class="btn small" onClick={() => { S.banned.value = []; }}>全部恢复</button>}</div>
-    {risky.length > 0 && <p class="note warn">少了{risky.map(nameOf).join('、')}，实时求解给的把握会偏高。</p>}
+    {off.size > 0 && <p class="note warn">引擎没练过禁用技能的局，这时估出来的把握会偏高，所以禁了技能就不显示把握；各个技能的期望也偏高，只能用来比先后。</p>}
   </section>;
 }
 
 function Goal() {
   const i = S.info.value, r = S.recipe.value;
-  const full = r && i && !S.useCustom.value && r.canHq ? Math.floor(i.maxQuality * r.materialFactor / 100) : 0;
+  const full = r && i && !S.useCustom.value ? i.fullHq : 0;
   return <div class="goal"><h2>目标和初期品质</h2>
     <div class="row2"><Num id="target" label="想要的品质" value={S.target.value} max={i?.maxQuality ?? 99999} hint={`0 是按配方${i ? `（${i.goal}）` : ''}`} onChange={v => { S.target.value = v; }} />
       <Num id="initial" label="初期品质" value={S.initialQuality.value} max={i?.maxQuality ?? 99999} hint="HQ 素材带来的" onChange={v => { S.initialQuality.value = v; }} /></div>
     <div class="acts">{full > 0 && <button class="btn small" onClick={() => { S.initialQuality.value = full; }}>素材全用 HQ：{full}</button>}
       {i && i.tiers.some(q => q > 0) && i.tiers.map((q, k) => q > 0 && <button key={k} class="btn small" onClick={() => { S.target.value = q; }}>收藏价值 {q / 10}</button>)}</div>
-    {i && !i.expert && <Num id="good" label="高品质出现率 %" value={Math.round(S.goodChance.value * 100)} max={60} hint="0 是默认。90 级以上有 12% 和 25% 两种说法，默认按 18%" onChange={v => { S.goodChance.value = v / 100; }} />}
+    {i && !i.expert && <Num id="good" label="高品质出现率 %" value={Math.round(S.goodChance.value * 100)} max={60} hint="0 是默认。90 级以上实机是 12% 左右：操练台和模拟按 12% 抽，求解按 18% 算（这样满分率更高）。填了就都用填的" onChange={v => { S.goodChance.value = v / 100; }} />}
   </div>;
 }
 

@@ -36,17 +36,18 @@ export function Roll({ v, from, ms = 320 }: { v: number; from?: number; ms?: num
 export const Tag = ({ c, big, k }: { c: Condition; big?: boolean; k?: string | number }) => <span key={k ?? c} class={cx('ball', `c-${c}`, big && 'big')}>{condName(c)}</span>;
 
 /** 竖着的期望条，满分 100 */
-export function EvalBar({ v }: { v?: number }) {
+export function EvalBar({ v, off }: { v?: number; off?: boolean }) {
   const last = useRef(0); if (v !== undefined) last.current = v;
   const n = Math.round(last.current * 100);
+  if (off) return <div class="evalbar" role="img" aria-label="禁用了技能，期望不准，不显示" title="禁用了技能，期望不准，不显示" />;
   return <div class="evalbar" role="img" aria-label={`期望 ${n}，满分 100`} title="期望，满分 100"><i style={{ height: Math.max(6, n) + '%' }}><Roll v={n} /></i></div>;
 }
 
 /** 引擎比较过的技能，从好到差 */
-export function Options({ l, mine, most = 5 }: { l?: Look; mine?: string; most?: number }) {
+export function Options({ l, mine, most = 5, rough }: { l?: Look; mine?: string; most?: number; rough?: boolean }) {
   const best = l?.evals.find(e => e.action === l.best)?.worth ?? 0;
   const rows = l ? [...l.evals].sort((a, b) => +(b.action === l.best) - +(a.action === l.best) || b.worth - a.worth).filter((x, k) => k < most || x.action === mine) : [];
-  return <section class="panel options"><h2>可选技能<small>期望，满分 100</small></h2>
+  return <section class="panel options"><h2>可选技能<small>{rough ? '禁了技能，数字偏高，只看先后' : '期望，满分 100'}</small></h2>
     <ol style={{ minHeight: px(most * 43) }}>{rows.map(e => <li key={e.action} class={cx(e.action === l!.best && 'first', e.action === mine && 'mine', best - e.worth < 0.0005 && 'same')}><Icon id={e.action} size={28} /><span>{nameOf(e.action)}</span><b>{(e.worth * 100).toFixed(1)}</b><em>{e.action === l!.best ? '最好' : best - e.worth < 0.0005 ? '相当' : '−' + ((best - e.worth) * 100).toFixed(1)}</em></li>)}</ol></section>;
 }
 

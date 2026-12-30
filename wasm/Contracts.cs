@@ -67,6 +67,8 @@ public sealed record CraftInfo
     public bool Expert { get; init; }
     public bool TrainedEye { get; init; }
     public double[] Odds { get; init; } = [];
+    /// <summary>素材全放 HQ 时的初期品质</summary>
+    public int FullHq { get; init; }
     public string[] Problems { get; init; } = [];
     public StateDto Start { get; init; } = new();
 }
@@ -137,9 +139,19 @@ public sealed record Trial
     public int[] Spread { get; init; } = [];
 }
 
+/// <summary>一种能放 HQ 的素材：一共要 <paramref name="Amount"/> 个，其中 <paramref name="Hq"/> 个放 HQ。</summary>
+public sealed record HqItem(int Item, int Amount, int Hq);
+
+public sealed record HqPlan
+{
+    public int Quality { get; init; }
+    public int Full { get; init; }
+    public HqItem[] Items { get; init; } = [];
+}
+
 public sealed record Failure(string Error);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Setup)), JsonSerializable(typeof(CraftInfo)), JsonSerializable(typeof(Look)), JsonSerializable(typeof(StateDto)), JsonSerializable(typeof(Move)), JsonSerializable(typeof(Branch[])),
- JsonSerializable(typeof(MacroReply)), JsonSerializable(typeof(MacroNews)), JsonSerializable(typeof(Trial)), JsonSerializable(typeof(Failure)), JsonSerializable(typeof(CraftAction[])), JsonSerializable(typeof(StateDto[]))]
+ JsonSerializable(typeof(MacroReply)), JsonSerializable(typeof(MacroNews)), JsonSerializable(typeof(Trial)), JsonSerializable(typeof(HqPlan)), JsonSerializable(typeof(Failure)), JsonSerializable(typeof(CraftAction[])), JsonSerializable(typeof(StateDto[]))]
 public sealed partial class Wire : JsonSerializerContext;

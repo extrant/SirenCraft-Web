@@ -22,8 +22,6 @@ export const nameOf = (id: string) => skill.get(id)?.name ?? '';
 const byName = new Map(skills.map(s => [s.name, s.id]));
 export const idOf = (name: string) => byName.get(name.trim()) ?? (skill.has(name.trim()) ? name.trim() : undefined);
 export const groups: Group[] = ['推进展', '加品质', '增益', '保耐久', '其他'];
-/** 核心技能：不用它们时引擎的估计会偏乐观，要提醒去看实测 */
-export const core = new Set(['ByregotsBlessing', 'Innovation', 'GreatStrides', 'HastyTouch', 'RapidSynthesis', 'ImmaculateMend']);
 
 export interface CondMeta { id: Condition; name: string; effect: string }
 /** 顺序和游戏一致 */
