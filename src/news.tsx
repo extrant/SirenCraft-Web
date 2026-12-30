@@ -9,7 +9,8 @@ const news: { date: string; title: string; items: string[] }[] = [
     date: '2026-12-30', title: '算出还差多少属性，换什么食药才够', items: [
       '“改配方和属性”里多了“还差多少属性”：选好达标率，就告诉你加到多少才稳。',
       '先看换食药够不够，够的点一下就换上；再看三项一起提升，和只加其中一项。',
-      '鸟人族部落任务里要用制作设施的 312 个配方，数值核对清楚了，可以放心算。',
+      '一般十几秒算完，中途点“停”，会留下当时的结果。',
+      '鸟人族部落任务里要用制作设施的 312 个配方，数值已按客户端的说明补上，可以算了。',
     ],
   },
   {
@@ -60,7 +61,7 @@ export const NewsButton = ({ plain }: { plain?: boolean }) =>
 export function NewsDialog() {
   const fresh = reading.value;
   if (fresh === null) return null;
-  return <Dialog title="更新公告" onClose={() => { reading.value = null; }}>
+  return <Dialog title="更新公告" onClose={() => { reading.value = null; }} big>
     <ol class="news">{news.map((n, i) => <li key={news.length - i}><h3>{n.title}{i < fresh && <b>新</b>}</h3><time dateTime={n.date}>{n.date.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$1 年 $2 月 $3 日')}</time>
       <ul>{n.items.map(t => <li key={t}>{t}</li>)}</ul></li>)}</ol>
   </Dialog>;

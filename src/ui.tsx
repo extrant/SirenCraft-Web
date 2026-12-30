@@ -128,10 +128,10 @@ export function Choice<T extends string>({ name, label, value, options, onChange
     <label key={v}><input type="radio" name={name} value={v} checked={v === value} onChange={() => onChange(v)} /><span>{t}</span></label>)}</fieldset>;
 }
 
-export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean }) {
+export function Dialog({ title, onClose, children, wide, big }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; big?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
-  return <dialog ref={ref} class={cx('dialog', wide && 'wide')} aria-label={title} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
+  return <dialog ref={ref} class={cx('dialog', wide && 'wide', big && 'big')} aria-label={title} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
     <div class="dialog-in"><header><h2>{title}</h2><button class="btn quiet" onClick={onClose}>关闭</button></header>{children}</div>
   </dialog>;
 }

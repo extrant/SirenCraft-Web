@@ -86,8 +86,9 @@ export const shorter = (s: Setup, actions: string[], width: number, guard: boole
 export const worst = (s: Setup, actions: string[]): Promise<number> => quick.call('Worst', [s, actions]);
 /** 初期品质至少要 need 时，最少放哪几个 HQ 素材 */
 export const hq = (s: Setup, need: number): Promise<HqPlan> => quick.call('Hq', [s, need]);
-/** 反推属性要打很多局，分给几个线程同时算；算完就关掉，不占内存 */
-const helpers = Array.from({ length: Math.min(3, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2))) }, () => new Thread(false));
+/** 反推属性要打很多局，分给几个线程同时算，最多用一半，给别的程序留着；算完就关掉。每个线程各有一份引擎，内存小的设备少开几个 */
+const roomy = ((navigator as { deviceMemory?: number }).deviceMemory ?? 4) >= 8 && !matchMedia('(pointer: coarse)').matches;
+const helpers = Array.from({ length: Math.min(roomy ? 5 : 2, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2))) }, () => new Thread(false));
 const idle = [...helpers], queue: ((t: Thread) => void)[] = [];
 let round = 0;
 export function stopNeeds() { round++; queue.length = 0; idle.splice(0, idle.length, ...helpers); helpers.forEach(t => t.stop()); }
