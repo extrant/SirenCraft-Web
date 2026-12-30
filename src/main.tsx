@@ -36,7 +36,7 @@ function App() {
   const view = S.configuring.value ? 'setup' : S.mode.value;
   return <>
     <a class="skip" href="#work">跳到主要内容</a>
-    {failed.value ? <main class="fatal"><h1>求解引擎没能启动</h1><p>{failed.value}</p><p>请用较新的 Chrome、Edge、Firefox 或 Safari，再刷新试试。</p><button class="btn primary" onClick={() => location.reload()}>刷新</button></main>
+    {failed.value ? <main class="fatal"><h1>求解引擎没能启动</h1><p>文件没下载完整，或者浏览器太旧。先刷新试试；还不行，就换较新的 Chrome、Edge、Firefox 或 Safari。</p><button class="btn primary" onClick={() => location.reload()}>刷新</button><p class="dim">{failed.value}</p></main>
       : <div class="shell"><Side />
         <main id="work" tabIndex={-1}>
           {loading.value < 1 && <p class="boot" role="status">正在准备求解引擎<progress max="1" value={loading.value} /></p>}

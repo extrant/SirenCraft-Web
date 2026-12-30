@@ -31,6 +31,22 @@ if (args[0] == "macro")
             Console.WriteLine($"{name} {id} {r.Name} 通常 {m?.End.Quality} 保底 {m?.Worst} / {s.MaxQuality}  {m?.Actions.Length} 步 {m?.Seconds}s  实测最差 {worst} 满 {100.0 * ok / runs:0.0}% 出错 {bad}{(worst < m?.Worst ? "  !!保底错了" : "")}  算了 {t.Elapsed.TotalSeconds:0.00}s 首条 {first:0.00}s {seen / 1000}k 局面");
         }
 }
+else if (args[0] == "short")
+{
+    // short 数据 配方,配方 防黑球(0/1)：先算宏，再往更少的步数找，核对品质没降
+    var guard = args[3] == "1";
+    foreach (var (name, stats, expert) in new[] { ("bare", new Stats(5404, 4923, 677), false), ("high", new Stats(5811, 5576, 776), false), ("spec", new Stats(5831, 5596, 791), true) })
+        foreach (var id in args[2].Split(',').Select(int.Parse))
+        {
+            var r = data.Recipes[id]; var s = CraftFactory.Create(data, r, Crafter.FromTotal(stats, 100, expert));
+            var one = new MacroSolver(planner, s, guard: guard);
+            if (one.Solve(s.Goal(r), s.MinimumQuality) is not { } m) { Console.WriteLine($"{name} {id} 没有宏"); continue; }
+            var t = Stopwatch.StartNew(); var two = new MacroSolver(planner, s, guard: guard); var x = two.Shorten(m.Actions); var time = t.Elapsed.TotalSeconds;
+            var again = x == null ? null : two.Run(x.Actions);
+            var ok = x == null || again!.End.Progress >= s.MaxProgress && two.Counts(again) >= two.Counts(m) && x.Actions.Length < m.Actions.Length;
+            Console.WriteLine($"{name} {id} {r.Name} {m.Actions.Length} 步 {m.Seconds}s 品质 {two.Counts(m)} -> {(x == null ? "没有更短的" : $"{x.Actions.Length} 步 {x.Seconds}s 品质 {two.Counts(x)}")}  用了 {time:0.0}s {(ok ? "" : "!!不对")}");
+        }
+}
 else if (args[0] == "ban")
 {
     var n = int.Parse(args[2]);

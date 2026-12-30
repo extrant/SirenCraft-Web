@@ -1,17 +1,18 @@
 import { effect, signal, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { Cancelled, macro, play, stopSlow, worst } from './engine';
+import { Cancelled, macro, play, shorter, stopSlow, worst } from './engine';
 import { hqPercent } from './data';
 import { fromText, macroDefaults, secondsOf, toMacros } from './macrotext';
 import { nameOf, skill } from './skills';
 import * as S from './store';
 import type { Info, MacroNews, MacroReply, Setup, State } from './types';
-import { buffsOf, copy, cx, Gauges, Icon, Roll, Switch } from './ui';
+import { buffsOf, copy, cx, Gauges, hasTiers, Icon, Roll, Switch, tierName, tierText } from './ui';
 
-interface Result { key: string; info: Info; actions: string[]; states: State[]; worst: number; own: boolean; reached: boolean; guard: boolean }
+interface Result { key: string; info: Info; actions: string[]; states: State[]; worst: number; own: boolean; reached: boolean; guard: boolean;
+  /** 缩短过：原来有几步 */ was?: number; /** 试过，没有更短的 */ tight?: boolean }
 interface Round { no: number; goal: number; got?: number }
 /** 正在算：全部是引擎报上来的真实情况 */
-interface Search { key: string; info: Info; since: number; news?: MacroNews; best: number; rounds: Round[] }
+interface Search { key: string; info: Info; since: number; news?: MacroNews; best: number; rounds: Round[]; /** 在找更少的步数 */ short?: boolean }
 const result = signal<Result | null>(null);
 const search = signal<Search | null>(null);
 const error = signal('');
@@ -58,6 +59,30 @@ async function solve() {
     search.value = null;
   } catch (e) { if (!(e instanceof Cancelled)) { search.value = null; error.value = (e as Error).message; } }
 }
+/** 品质不降，接着找步数更少的。找到一条就换上，再从它往下找 */
+async function shorten() {
+  const setup = S.ready.value, from = result.value;
+  if (!setup || !from || from.key !== keyOf(setup)) return;
+  const key = from.key, info = from.info, was = from.was ?? from.actions.length;
+  stopSlow(); error.value = ''; needLive.value = false;
+  search.value = { key, info, since: performance.now(), best: from.guard ? from.worst : from.states.at(-1)!.quality, rounds: [], short: true };
+  const take = (m: MacroReply) => {
+    if (m.actions.length >= result.value!.actions.length) return;
+    result.value = { ...from, actions: m.actions, states: m.states, worst: m.worst, reached: m.reached, was, tight: false }; copied.value = new Set();
+  };
+  try {
+    const m = await shorter(setup, from.actions, 400, from.guard, n => {
+      const s = search.value;
+      if (s?.key !== key) return;
+      const rounds = [...s.rounds];
+      if (rounds.at(-1)?.no !== n.round) rounds.push({ no: n.round, goal: n.most });
+      if (n.best && n.best.actions.length < result.value!.actions.length) { take(n.best); rounds[rounds.length - 1] = { ...rounds.at(-1)!, got: n.best.actions.length }; }
+      search.value = { ...s, rounds, news: n };
+    });
+    if (m.actions.length) take(m);
+    search.value = null; result.value = { ...result.value!, tight: true };
+  } catch (e) { if (!(e instanceof Cancelled)) { search.value = null; error.value = (e as Error).message; } }
+}
 const stop = () => { stopSlow(); search.value = null; };
 
 /** 照着别人的宏走一遍，全程通常球色 */
@@ -84,7 +109,8 @@ async function follow(text: string) {
 const count = (n: number) => n >= 10000 ? `${(n / 10000).toFixed(n < 1e6 ? 1 : 0)} 万` : String(n);
 
 /** 刻度尺：实心是撞上黑球也保得住的，斜纹是不撞黑球才有的 */
-function Ruler({ q, low, max, goal, trying, busy }: { q: number; low: number; max: number; goal: number; trying?: number; busy?: boolean }) {
+function Ruler({ q, low, max, goal, trying, busy, info }: { q: number; low: number; max: number; goal: number; trying?: number; busy?: boolean; info: Info }) {
+  const tiers = info.tiers.map((t, k) => ({ t, k })).filter(x => x.t > 0);
   const w = (v: number) => Math.min(100, Math.max(0, v / max * 100)), small = [50, 100, 200, 500, 1000, 2000, 5000].find(x => max / x <= 25) ?? 10000, big = small * 5;
   const black = low >= 0 && low < q, safe = black ? low : q, flip = w(low) < 30, left = goal - q;
   const nums: number[] = []; for (let v = 0; v < max * 0.94; v += big) nums.push(v);
@@ -93,8 +119,9 @@ function Ruler({ q, low, max, goal, trying, busy }: { q: number; low: number; ma
       {trying !== undefined ? w(trying) < 78 ? <span class="hot" style={{ left: w(trying) + '%' }}>正在试 <b>{trying}</b></span> : <span class="hot left" style={{ right: 100 - w(trying) + '%', visibility: black && w(trying) - w(low) < 18 ? 'hidden' : undefined }}>正在试 <b>{trying}</b></span>
         : left > 0 && q >= 0 && (w(q) < 74 ? !(black && flip && w(q) - w(low) < 30) : !black || w(q) - w(low) > 32) && <span class={w(q) < 74 ? undefined : 'left'} style={w(q) < 74 ? { left: w(q) + '%' } : { right: 100 - w(q) + '%' }}>还差 <b>{left}</b></span>}</div>
     <div class="ruler-bar" role="img" aria-label={`品质 ${Math.max(0, q)}，满分 ${max}${black ? `，撞上黑球最低 ${low}` : ''}`}>
-      <i class="soft" style={{ width: w(q) + '%' }} /><i style={{ width: w(safe) + '%' }} />{goal < max && <u class="goal" style={{ left: w(goal) + '%' }} />}{trying !== undefined && <u style={{ left: w(trying) + '%' }} />}
+      <i class="soft" style={{ width: w(q) + '%' }} /><i style={{ width: w(safe) + '%' }} />{tiers.map(({ t, k }) => <u key={k} class="tier" style={{ left: w(t) + '%' }} />)}{goal < max && !tiers.some(x => x.t === goal) && <u class="goal" style={{ left: w(goal) + '%' }} />}{trying !== undefined && <u style={{ left: w(trying) + '%' }} />}
       <s style={{ '--s': small / max * 100 + '%', '--b': big / max * 100 + '%' }} /></div>
+    {tiers.length > 0 && <div class="ruler-tiers">{tiers.map(({ t, k }) => <span key={k} class={cx(q >= t && 'got', w(t) > 97 && 'end')} style={w(t) > 97 ? undefined : { left: w(t) + '%' }}><b>{q >= t && '✓ '}{tierName[k]}</b> <em>{Math.round(t / 10)}</em></span>)}</div>}
     <div class="ruler-nums" aria-hidden="true">{nums.map(v => <span key={v} style={{ left: w(v) + '%' }}>{v}</span>)}<span>{max}</span></div>
   </div>;
 }
@@ -103,14 +130,14 @@ function Ruler({ q, low, max, goal, trying, busy }: { q: number; low: number; ma
 function Progress({ s, low }: { s: Search; low: number }) {
   const now = useSignal(performance.now());
   useEffect(() => { const t = setInterval(() => { now.value = performance.now(); }, 100); return () => clearInterval(t); }, []);
-  const n = s.news, has = s.best >= 0, end = result.value?.states.at(-1), q = has ? end?.quality ?? s.best : 0;
+  const n = s.news, steps = result.value?.actions.length ?? 0, has = s.best >= 0, end = result.value?.states.at(-1), q = has ? end?.quality ?? s.best : 0;
   const line = (k: string, v: string | number) => <div><dt>{k}</dt><dd>{v}</dd></div>;
   return <section class="search" aria-label="计算过程">
-    <header><h1>{has ? '还在找更好的，下面这条可以先用' : `正在算 ${S.title.value}`}</h1><span class="time">{Math.max(0, (now.value - s.since) / 1000).toFixed(1)} 秒</span><button class={cx('btn', has && 'primary')} onClick={stop}>{has ? '够了，就用这条' : '取消'}</button></header>
-    {s.info.maxQuality > 0 && <Ruler q={q} low={has ? low : -1} max={s.info.maxQuality} goal={s.info.goal} trying={n?.goal} busy />}
-    <div class="search-in"><dl class="lines">{line('已经做到', has ? s.best : '还没有')}{line('正在试', n?.goal ?? '—')}{n && n.failed > Math.max(0, s.best) ? line('试过没做到', n.failed) : line('满品质', s.info.maxQuality)}{line('这轮推到', `第 ${n?.step ?? 0} 步`)}{line('每步保留', `${n?.width ?? 0} 个局面`)}{line('一共看过', count(n?.seen ?? 0))}</dl>
-      <ol class="rounds" tabIndex={0} aria-label="每一轮的结果">{[...s.rounds].reverse().map((r, i) => <li key={r.no} class={cx(i === 0 && r.got === undefined && 'trying', r.got !== undefined && 'got')}><span>第 {r.no} 轮</span><span>试 {r.goal}</span><b>{r.got !== undefined ? `找到 ${r.got}` : i === 0 ? '进行中' : '没找到更好的'}</b></li>)}</ol></div>
-    <p class="sr" role="status">{has ? `已经做到品质 ${s.best}` : '正在计算'}</p>
+    <header><h1>{s.short ? `品质不降，在找比 ${steps} 步更少的` : has ? '还在找更好的，下面这条可以先用' : `正在算 ${S.title.value}`}</h1><span class="time">{Math.max(0, (now.value - s.since) / 1000).toFixed(1)} 秒</span><button class={cx('btn', has && 'primary')} onClick={stop}>{has ? '够了，就用这条' : '取消'}</button></header>
+    {s.info.maxQuality > 0 && <Ruler q={q} low={has ? low : -1} max={s.info.maxQuality} goal={s.info.goal} trying={s.short ? undefined : n?.goal} info={s.info} busy />}
+    <div class="search-in"><dl class="lines">{s.short ? <>{line('现在这条', `${steps} 步`)}{line('正在试', n ? `${n.most} 步以内` : '—')}{line('品质不低于', s.best)}</> : <>{line('已经做到', has ? s.best : '还没有')}{line('正在试', n?.goal ?? '—')}{n && n.failed > Math.max(0, s.best) ? line('试过没做到', n.failed) : line('满品质', s.info.maxQuality)}</>}{line('这轮推到', `第 ${n?.step ?? 0} 步`)}{n?.width === 0 && s.short ? line('做法', '逐步删换') : line('每步保留', `${n?.width ?? 0} 个局面`)}{line('一共看过', count(n?.seen ?? 0))}</dl>
+      <ol class="rounds" tabIndex={0} aria-label="每一轮的结果">{[...s.rounds].reverse().map((r, i) => <li key={r.no} class={cx(i === 0 && r.got === undefined && 'trying', r.got !== undefined && 'got')}><span>第 {r.no} 轮</span><span>试 {r.goal}{s.short && ' 步以内'}</span><b>{r.got !== undefined ? `找到 ${r.got}${s.short ? ' 步' : ''}` : i === 0 ? '进行中' : s.short ? '没找到' : '没找到更好的'}</b></li>)}</ol></div>
+    <p class="sr" role="status">{s.short ? `现在 ${steps} 步` : has ? `已经做到品质 ${s.best}` : '正在计算'}</p>
   </section>;
 }
 
@@ -122,11 +149,12 @@ function Steps({ r, at }: { r: Result; at: number | null }) {
 
 function Verdict({ r }: { r: Result }) {
   const end = r.states.at(-1)!, i = r.info, full = end.progress >= i.maxProgress, black = !i.expert && r.worst >= 0 && r.worst < end.quality;
-  const title = !full ? '这条宏做不完' : r.reached ? r.guard ? '达标，撞上黑球也够' : '达标' : r.own ? r.guard ? '够不到目标，这是保底最高的一条' : '够不到目标，这是找到的品质最高的一条' : '这条宏到不了目标';
+  const title = !full ? '这条宏做不完' : r.was && r.was > r.actions.length ? `少了 ${r.was - r.actions.length} 步，品质没有降低` : r.reached ? r.guard ? '达标，撞上黑球也够' : '达标' : r.own ? r.guard ? '够不到目标，这是保底最高的一条' : '够不到目标，这是找到的品质最高的一条' : '这条宏到不了目标';
   const fig = (k: string, v: string | number) => <div><dt>{k}</dt><dd>{v}</dd></div>;
   return <><div class="verdict-top"><div><h1>{title}</h1><p class="headline"><strong><Roll v={end.quality} from={0} ms={700} /></strong><span>/ {i.maxQuality} 品质</span></p></div>
-    <dl class="figures">{i.tiers[2] ? fig('收藏价值', Math.floor(end.quality / 10)) : fig('HQ 率', hqPercent(end.quality, i.maxQuality) + '%')}{fig('步', r.actions.length)}{fig('秒', secondsOf(r.actions, options.value.extra))}</dl></div>
-    {i.maxQuality > 0 && <Ruler q={end.quality} low={black ? r.worst : -1} max={i.maxQuality} goal={i.goal} />}
+    <dl class="figures">{hasTiers(i) ? fig('收藏价值', Math.floor(end.quality / 10)) : fig('HQ 率', hqPercent(end.quality, i.maxQuality) + '%')}{fig('步', r.actions.length)}{fig('秒', secondsOf(r.actions, options.value.extra))}</dl></div>
+    {i.maxQuality > 0 && <Ruler q={end.quality} low={black ? r.worst : -1} max={i.maxQuality} goal={i.goal} info={i} />}
+    {hasTiers(i) && <p class="tier-text">{tierText(i, end.quality)}{black && i.tiers.some(t => t > 0 && end.quality >= t && r.worst < t) && '；撞上黑球可能掉档'}</p>}
     {r.own && r.reached && !r.guard && black && r.worst < i.goal && <p class="note warn">撞上黑球时可能不达标，最坏只有 {r.worst}。想要稳，打开“防黑球”再算。</p>}</>;
 }
 
@@ -161,7 +189,7 @@ export function MacroPage() {
   return <div class="page">
     <section class="panel hero">
       {busy ? <Progress s={busy} low={r?.worst ?? -1} /> : r ? <Verdict r={r} /> : <><h1>给 {S.title.value} 算一条宏</h1><p>全程按通常球色算，不指望高品质，只用必定成功的技能。够不到目标时，尽量把品质做高。</p>{S.info.value?.expert && !needLive.value && <p class="note warn bar">这是高难配方，球色会打乱固定宏，比如大进展会让它提前做完。建议边做边看球色。<button class="btn small" onClick={() => { S.mode.value = 'live'; }}>用实时求解</button></p>}</>}
-      {!busy && <div class="acts bar"><button class="btn primary" disabled={!S.ready.value} onClick={solve}>{r ? '重新算' : '开始算'}</button><button class="btn" onClick={() => { pasting.value = !pasting.value; }} aria-expanded={pasting.value}>试试我自己的宏</button>
+      {!busy && <div class="acts bar"><button class="btn primary" disabled={!S.ready.value} onClick={solve}>{r ? '重新算' : '开始算'}</button>{r && !stale && r.states.at(-1)?.progress === r.info.maxProgress && <button class="btn" disabled={r.tight} onClick={shorten}>{r.tight ? `${r.actions.length} 步，没找到更短的` : '继续优化至更少的步数'}</button>}<button class="btn" onClick={() => { pasting.value = !pasting.value; }} aria-expanded={pasting.value}>试试我自己的宏</button>
         <label class="inline" for="most">最多 <select id="most" value={longest.value} onChange={e => { longest.value = +e.currentTarget.value; }}><option value="60">步数不限</option><option value="26">26 步（两个宏）</option><option value="13">13 步（一个宏）</option></select></label>
         {!S.info.value?.expert && <Switch id="guard" label="防黑球" note="撞上黑球也要达标，品质会低一些" on={guard.value} onChange={v => { guard.value = v; }} />}</div>}
       {pasting.value && !busy && <form class="paste" onSubmit={e => { e.preventDefault(); void follow(paste.value); pasting.value = false; }}><label for="paste">把宏贴进来，看它在这身装备上能做到多少</label><textarea id="paste" rows={6} value={paste.value} onInput={e => { paste.value = e.currentTarget.value; }} placeholder={'/ac 坚信 <wait.3>\n/ac 掌握 <wait.2>'} /><button class="btn primary">走一遍</button></form>}

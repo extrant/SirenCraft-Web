@@ -37,5 +37,5 @@ export interface Look {
 }
 export interface Move { state: State; success: boolean; odds: number; outcome: Outcome; successRate: number; skill: Skill; nextOdds: number[] }
 export interface MacroReply { actions: string[]; seconds: number; quality: number; worst: number; reached: boolean; states: State[]; thinkMs: number }
-export interface MacroNews { round: number; goal: number; step: number; width: number; seen: number; failed: number; best?: MacroReply }
+export interface MacroNews { round: number; goal: number; step: number; width: number; seen: number; failed: number; best?: MacroReply; most: number }
 export interface Trial { runs: number; reached: number; made: number; broken: number; stuck: number; quality: number; worst: number; hqPercent: number; steps: number; seconds: number; spread: number[] }

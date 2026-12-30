@@ -118,7 +118,7 @@ public sealed record MacroReply
 }
 
 /// <summary>算宏算到哪了。<paramref name="Best"/> 只在换了更好的时候给。</summary>
-public sealed record MacroNews(int Round, int Goal, int Step, int Width, long Seen, int Failed, MacroReply? Best);
+public sealed record MacroNews(int Round, int Goal, int Step, int Width, long Seen, int Failed, MacroReply? Best, int Most);
 
 /// <summary>一条宏或求解器自己，在真实的随机球色下重复很多局的结果。</summary>
 public sealed record Trial

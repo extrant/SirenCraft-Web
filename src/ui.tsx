@@ -61,19 +61,29 @@ export function Record({ rows, current, onPick, follow, hint }: { rows: Row[]; c
     {!rows.length && <li class="none">还没有步骤</li>}</ol>;
 }
 
-export function Gauge({ kind, name, value, max, gain = 0, mark }: { kind: string; name: string; value: number; max: number; gain?: number; mark?: number }) {
+/** 收藏品按收藏价值分档，少数只有两档 */
+export const hasTiers = (i: Info) => i.tiers.some(t => t > 0);
+export const tierName = ['一档', '二档', '三档'];
+/** 现在在哪一档，离下一档差多少收藏价值 */
+export function tierText(i: Info, quality: number) {
+  if (!hasTiers(i)) return undefined;
+  const list = i.tiers.filter(t => t > 0), at = list.filter(t => quality >= t).length;
+  return (at ? `已到${tierName[at - 1]}` : '还没到一档') + (at < list.length ? `，离${tierName[at]}还差 ${Math.ceil((list[at] - quality) / 10)} 收藏价值` : '');
+}
+export function Gauge({ kind, name, value, max, gain = 0, marks = [], note }: { kind: string; name: string; value: number; max: number; gain?: number; marks?: number[]; note?: string }) {
   const w = (x: number) => max ? Math.min(100, Math.max(0, x / max * 100)) + '%' : '0%';
   return <div class={`gauge gauge-${kind}`}>
     <span class="gauge-name">{name}</span>
-    <span class="gauge-bar">{gain !== 0 && <i class="ghost" style={{ width: w(Math.max(value, value + gain)) }} />}<i style={{ width: w(Math.min(value, value + gain)) }} />{mark && mark < max ? <u style={{ left: w(mark) }} /> : null}</span>
+    <span class="gauge-bar">{gain !== 0 && <i class="ghost" style={{ width: w(Math.max(value, value + gain)) }} />}<i style={{ width: w(Math.min(value, value + gain)) }} />{marks.filter(m => m > 0 && m < max).map(m => <u key={m} class={cx(value >= m && 'got')} style={{ left: w(m) }} />)}</span>
     <span class="gauge-num"><b><Roll v={value} /></b> / {max}</span>
+    {note && <span class="gauge-note">{note}</span>}
   </div>;
 }
 
 export function Gauges({ st, info, skill: k }: { st: State; info: Info; skill?: { progress: number; quality: number; durability: number; cp: number } }) {
   return <div class="gauges">
     <Gauge kind="progress" name="进展" value={st.progress} max={info.maxProgress} gain={k ? Math.min(k.progress, info.maxProgress - st.progress) : 0} />
-    <Gauge kind="quality" name="品质" value={st.quality} max={info.maxQuality} gain={k ? Math.min(k.quality, info.maxQuality - st.quality) : 0} mark={info.goal} />
+    <Gauge kind="quality" name="品质" value={st.quality} max={info.maxQuality} gain={k ? Math.min(k.quality, info.maxQuality - st.quality) : 0} marks={hasTiers(info) ? info.tiers : [info.goal]} note={tierText(info, st.quality)} />
     <Gauge kind="durability" name="耐久" value={st.durability} max={info.maxDurability} gain={k ? -Math.min(k.durability, st.durability) : 0} />
     <Gauge kind="cp" name="制作力" value={st.cp} max={info.maxCp} gain={k ? -k.cp : 0} />
   </div>;

@@ -122,7 +122,7 @@ function Goal() {
     <div class="row2"><Num id="target" label="想要的品质" value={S.target.value} max={i?.maxQuality ?? 99999} hint={`0 是按配方${i ? `（${i.goal}）` : ''}`} onChange={v => { S.target.value = v; }} />
       <Num id="initial" label="初期品质" value={S.initialQuality.value} max={i?.maxQuality ?? 99999} hint="HQ 素材带来的" onChange={v => { S.initialQuality.value = v; }} /></div>
     <div class="acts">{full > 0 && <button class="btn small" onClick={() => { S.initialQuality.value = full; }}>素材全用 HQ：{full}</button>}
-      {i && i.tiers[2] > 0 && i.tiers.map((q, k) => q > 0 && <button key={k} class="btn small" onClick={() => { S.target.value = q; }}>收藏价值 {q / 10}</button>)}</div>
+      {i && i.tiers.some(q => q > 0) && i.tiers.map((q, k) => q > 0 && <button key={k} class="btn small" onClick={() => { S.target.value = q; }}>收藏价值 {q / 10}</button>)}</div>
     {i && !i.expert && <Num id="good" label="高品质出现率 %" value={Math.round(S.goodChance.value * 100)} max={60} hint="0 是默认。90 级以上有 12% 和 25% 两种说法，默认按 18%" onChange={v => { S.goodChance.value = v / 100; }} />}
   </div>;
 }

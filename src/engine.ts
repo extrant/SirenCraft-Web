@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals';
 import type { Branch, Info, Look, MacroNews, MacroReply, Move, Setup, State, Trial } from './types';
 
+declare const __ENGINE__: string;
 /** 0～1 的下载进度；1 表示可以用了 */
 export const loading = signal(0);
 export const failed = signal('');
@@ -12,7 +13,7 @@ export const load = () => data ??= (async () => {
   const out: Record<string, ArrayBuffer> = {};
   let done = 0;
   await Promise.all(files.map(async f => {
-    const r = await fetch(new URL('./data/' + f, document.baseURI));
+    const r = await fetch(new URL(`./data/${f}?v=${__ENGINE__}`, document.baseURI));
     if (!r.ok) throw new Error(`${f} 下载失败（${r.status}）`);
     out[f] = await r.arrayBuffer();
     loading.value = Math.max(loading.value, ++done / files.length * 0.5);
@@ -41,9 +42,13 @@ class Thread {
         if (m.error) x.no(new Error(m.error)); else x.ok(m.value);
       };
       w.onerror = e => { const err = new Error(e.message || '求解引擎没能启动'); for (const x of this.waiting.values()) x.no(err); this.waiting.clear(); };
-      await this.send('start', [new URL('./engine/dotnet.js', document.baseURI).href, d]);
+      await this.send('start', [new URL(`./engine/${__ENGINE__}/dotnet.js`, document.baseURI).href, d]);
       if (this.main) loading.value = 1;
-    })();
+    })().catch(e => {
+      // 清掉才能重试，不然以后每次都拿到同一个失败
+      this.worker?.terminate(); this.worker = this.ready = undefined;
+      throw e instanceof Cancelled || this.main ? e : new Error('求解引擎没下载下来。可能是网页刚更新过，刷新一下就好，配置都会保留。');
+    });
   }
 
   private send(f: string, a: unknown[], progress?: (p: any) => void) {
@@ -63,7 +68,11 @@ class Thread {
 
 /** 一个管每步的求解，另一个管算宏和重复试验，互不耽误 */
 const quick = new Thread(true), slow = new Thread(false);
-export const boot = () => quick.start().catch(e => { failed.value = e.message; });
+/** 网页刚更新时，浏览器可能还拿着旧文件：先自己刷新一次，还不行再告诉用户 */
+export const boot = () => quick.start().then(() => sessionStorage.removeItem('retried'), e => {
+  if (!sessionStorage.getItem('retried')) { sessionStorage.setItem('retried', '1'); location.reload(); return; }
+  failed.value = e.message;
+});
 export const stopSlow = () => slow.stop();
 
 export const describe = (s: Setup): Promise<Info> => quick.call('Describe', [s]);
@@ -72,6 +81,8 @@ export const branches = (s: Setup, st: State, a: string): Promise<Branch[]> => q
 export const play = (s: Setup, st: State, a: string, success: boolean, next: string): Promise<Move> => quick.call('Play', [s, st, a, success, next, -1, -1]);
 export const roll = (s: Setup, st: State, a: string, dice: [number, number]): Promise<Move> => quick.call('Play', [s, st, a, true, 'Normal', ...dice]);
 export const macro = (s: Setup, width: number, most: number, guard: boolean, progress?: (p: MacroNews) => void): Promise<MacroReply> => slow.call('Macro', [s, width, most, guard], progress);
+/** 不降品质，找步数更少的；没有就返回空的 */
+export const shorter = (s: Setup, actions: string[], width: number, guard: boolean, progress?: (p: MacroNews) => void): Promise<MacroReply> => slow.call('Shorten', [s, actions, width, guard], progress);
 export const worst = (s: Setup, actions: string[]): Promise<number> => quick.call('Worst', [s, actions]);
 /** 分几批做，好显示进度、也能中途取消 */
 export async function trial(s: Setup, actions: string[] | null, from: State | null, runs: number, batch: number, progress?: (t: Trial) => void): Promise<Trial> {

@@ -59,6 +59,7 @@ main { min-width: 0; padding: 20px; display: flex; flex-direction: column; } .vi
 .desk .stack { grid-template-rows: auto; }
 .boot { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; color: var(--dim); white-space: nowrap; }
 .fatal { padding: 64px 24px; display: grid; gap: 12px; justify-items: start; }
+.fatal .dim { color: var(--dim); font-size: 14px; overflow-wrap: anywhere; }
 footer { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 24px 2px 4px; color: var(--dim); font-size: 14px; }
 
 /* 按钮和表单 */
@@ -132,6 +133,10 @@ code { font: 15px Consolas, monospace; overflow-wrap: anywhere; } summary { curs
 .ruler-bar i { position: absolute; inset: 0 auto 0 0; background: var(--quality); transition: width .5s var(--ease); animation: fill .7s var(--ease); } .ruler-bar .soft { background: repeating-linear-gradient(115deg, var(--quality) 0 5px, var(--hatch) 5px 11px); }
 .ruler-bar u { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--hot); transition: left .4s var(--ease); } .ruler-bar .goal { background: var(--ink); }
 .ruler-bar s { position: absolute; inset: 0; background: linear-gradient(90deg, var(--ink) 2px, transparent 2px) 0 100% / var(--b) 24px repeat-x, linear-gradient(90deg, var(--dim) 2px, transparent 2px) 0 100% / var(--s) 11px repeat-x; background-size: var(--b) 24px, var(--s) 11px; opacity: .75; }
+.ruler-bar .tier { width: 2px; margin-left: -1px; background: var(--ink); }
+.ruler-tiers { position: relative; height: 28px; margin-bottom: -2px; container-type: inline-size; } .ruler-tiers span { position: absolute; top: 3px; transform: translateX(-50%); white-space: nowrap; color: var(--dim); line-height: 24px; text-align: center; } .ruler-tiers .end { right: 0; transform: none; } .ruler-tiers b { font-weight: 500; } .ruler-tiers em { font: 600 18px var(--num); } .ruler-tiers .got { color: var(--good); } .ruler-tiers .got b { font-weight: 700; }
+@container (max-width: 860px) { .ruler-tiers b, .ruler-tiers em { display: block; line-height: 20px; } .ruler-tiers b { font-size: 14px; } } @media (max-width: 1180px) { .ruler-tiers { height: 46px; } }
+.tier-text { font-size: 17px; }
 .ruler.busy .ruler-bar::after { content: ''; position: absolute; inset: 0; width: 30%; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .22), transparent); animation: scan 1.6s linear infinite; }
 .ruler-nums { position: relative; height: 26px; margin-top: 4px; font: 500 17px var(--num); color: var(--dim); } .ruler-nums span { position: absolute; transform: translateX(-50%); } .ruler-nums span:first-child { transform: none; } .ruler-nums span:last-child { right: 0; transform: none; }
 .search { display: grid; gap: 14px; } .search header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; } .search .time { font: 600 20px var(--num); font-variant-numeric: tabular-nums; color: var(--dim); } .search header .btn { margin-left: auto; }
@@ -162,6 +167,7 @@ code { font: 15px Consolas, monospace; overflow-wrap: anywhere; } summary { curs
 .gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px 32px; } .aside .gauges { grid-template-columns: 1fr; }
 .gauge { display: grid; grid-template-columns: 52px minmax(0, 1fr) 108px; gap: 12px; align-items: center; } .gauge-num { font-size: 18px; text-align: right; white-space: nowrap; } .gauge-num b { font-weight: 700; }
 .gauge-bar { position: relative; height: 12px; border-radius: 3px; overflow: hidden; background: var(--well); } .gauge-bar i { position: absolute; inset: 0 auto 0 0; background: var(--g); transition: width .35s var(--ease); } .gauge-bar .ghost { opacity: .45; } .gauge-bar u { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+.gauges { align-items: start; } .gauge-note { grid-column: 2 / -1; margin-top: -8px; font-size: 15px; color: var(--dim); }
 .gauge-progress { --g: var(--progress); } .gauge-quality { --g: var(--quality); } .gauge-durability { --g: var(--durability); } .gauge-cp { --g: var(--cp); }
 .buffs { display: flex; flex-wrap: wrap; gap: 4px 22px; min-height: 24px; color: var(--dim); } .buffs b { margin-left: 6px; font: 600 17px var(--num); color: var(--ink); }
 

@@ -163,17 +163,24 @@ public sealed class Engine(GameData data, ValueNet net)
     }
 
     public MacroReply Macro(Setup q, int width, int most, bool guard, Action<MacroNews>? progress = null)
+        => Search(q, guard, progress, (solver, s, goal, tell) => solver.Solve(goal, Math.Min(goal, s.MinimumQuality), width, most, tell));
+
+    /// <summary>在不降品质的前提下找步数更少的；没有就返回空的。</summary>
+    public MacroReply Shorten(Setup q, CraftAction[] macro, int width, bool guard, Action<MacroNews>? progress = null)
+        => Search(q, guard, progress, (solver, _, _, tell) => solver.Shorten(macro, width, tell));
+
+    private MacroReply Search(Setup q, bool guard, Action<MacroNews>? progress, Func<MacroSolver, CraftSpec, int, Action<MacroProgress>?, MacroPlan?> find)
     {
         var t = Stopwatch.GetTimestamp();
         var (_, s, _, goal) = Get(q);
         var start = Begin(q, s);
         var solver = new MacroSolver(_planner, s, start, guard);
         MacroPlan? told = null;
-        var plan = solver.Solve(goal, Math.Min(goal, s.MinimumQuality), width, most, progress == null ? null : p =>
+        var plan = find(solver, s, goal, progress == null ? null : p =>
         {
             var fresh = p.Best != null && !ReferenceEquals(p.Best, told);
             if (fresh) told = p.Best;
-            progress(new(p.Round, p.Goal, p.Step, p.Width, p.Seen, p.Failed, fresh ? Reply(p.Best!) : null));
+            progress(new(p.Round, p.Goal, p.Step, p.Width, p.Seen, p.Failed, fresh ? Reply(p.Best!) : null, p.Most));
         });
         return plan == null ? new() { ThinkMs = Stopwatch.GetElapsedTime(t).TotalMilliseconds } : Reply(plan);
 
