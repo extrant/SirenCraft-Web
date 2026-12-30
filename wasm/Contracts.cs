@@ -1,0 +1,145 @@
+using System.Text.Json.Serialization;
+using SirenCraft.Core;
+using SirenCraft.Solver;
+
+namespace SirenCraft.Web;
+
+// 请求用 set 而不是 init：源生成的反序列化会把没给出的 init 属性清成零，丢掉这里写的缺省值。
+
+/// <summary>自定义配方：直接给出制作界面上看得到的数值。</summary>
+public sealed record CustomRecipe
+{
+    public int Level { get; set; } = 100;
+    public int Difficulty { get; set; }
+    public int Quality { get; set; }
+    public int Durability { get; set; }
+    public int ProgressDiv { get; set; }
+    public int QualityDiv { get; set; }
+    public int ProgressMod { get; set; } = 100;
+    public int QualityMod { get; set; } = 100;
+    /// <summary>会出现哪些球色，和游戏的 ConditionsFlag 一致；15 是普通配方</summary>
+    public int Conditions { get; set; } = 15;
+    public bool Expert { get; set; }
+    public bool CanHq { get; set; } = true;
+    public int RequiredQuality { get; set; }
+    /// <summary>收藏价值三档，乘 10 是品质；没有就填 0</summary>
+    public int[] Tiers { get; set; } = [0, 0, 0];
+    public int MaterialMiracle { get; set; }
+    public int SteadyHand { get; set; }
+    /// <summary>各球色的概率（百分比），不给就按 <see cref="Conditions"/> 查表</summary>
+    public double[]? Odds { get; set; }
+}
+
+/// <summary>一次制作的全部条件。属性是面板最终值，已含食药和专家。</summary>
+public sealed record Setup
+{
+    public int Recipe { get; set; }
+    public CustomRecipe? Custom { get; set; }
+    public int Craftsmanship { get; set; }
+    public int Control { get; set; }
+    public int Cp { get; set; }
+    public int Level { get; set; } = 100;
+    public bool Specialist { get; set; }
+    public bool Manipulation { get; set; } = true;
+    public bool EnhancedGood { get; set; }
+    /// <summary>不许用的技能</summary>
+    public CraftAction[] Banned { get; set; } = [];
+    /// <summary>想达到的品质，0 表示按配方</summary>
+    public int Target { get; set; }
+    /// <summary>只冲目标，不退而求其次</summary>
+    public bool TopOnly { get; set; }
+    public int InitialQuality { get; set; }
+    /// <summary>普通配方出高品质的概率（0～1），0 表示默认</summary>
+    public double GoodChance { get; set; }
+}
+
+public sealed record CraftInfo
+{
+    public int MaxProgress { get; init; }
+    public int MaxQuality { get; init; }
+    public int MaxDurability { get; init; }
+    public int MaxCp { get; init; }
+    public int BaseProgress { get; init; }
+    public int BaseQuality { get; init; }
+    public int Goal { get; init; }
+    public int MinimumQuality { get; init; }
+    public int[] Tiers { get; init; } = [];
+    public bool Expert { get; init; }
+    public bool TrainedEye { get; init; }
+    public double[] Odds { get; init; } = [];
+    public string[] Problems { get; init; } = [];
+    public StateDto Start { get; init; } = new();
+}
+
+/// <summary>某个技能此刻的情况。</summary>
+/// <param name="Error">不能用的原因，能用时为 null</param>
+public sealed record Skill(CraftAction Action, string? Error, int Cp, int Durability, double Success, int Progress, int Quality, bool Keeps);
+
+/// <summary>一个技能走下去的期望。<paramref name="Worth"/> 是各档一起算的平均收益，<paramref name="Win"/> 是最高档的把握。</summary>
+public sealed record Eval(CraftAction Action, double Worth, double Win, double Seconds);
+
+/// <summary>按建议用完、出现某种球色之后，接下来该用什么。</summary>
+public sealed record Branch(bool Success, Condition Condition, double Odds, CraftAction Next, double Chance);
+
+public sealed record Look
+{
+    public CraftAction Best { get; init; }
+    public double Chance { get; init; }
+    public double Seconds { get; init; }
+    public int GoalQuality { get; init; }
+    /// <summary>最高目标的把握</summary>
+    public double Win { get; init; }
+    /// <summary>至少做成的把握</summary>
+    public double Made { get; init; }
+    public TierDto[] Tiers { get; init; } = [];
+    public LineDto[] Lines { get; init; } = [];
+    public Skill[] Skills { get; init; } = [];
+    /// <summary>所有能用的技能各自的期望，从高到低</summary>
+    public Eval[] Evals { get; init; } = [];
+    public double ThinkMs { get; init; }
+}
+
+public sealed record TierDto(int Quality, double Chance);
+public sealed record LineDto(CraftAction[] Actions, double Chance, double Seconds, int Length, int Quality, bool Waits);
+
+public sealed record Move(StateDto State, bool Success, double Odds, CraftOutcome Outcome, double SuccessRate, Skill Skill, double[] NextOdds);
+
+public sealed record MacroReply
+{
+    public CraftAction[] Actions { get; init; } = [];
+    public double Seconds { get; init; }
+    /// <summary>全程通常球色时的品质</summary>
+    public int Quality { get; init; }
+    /// <summary>黑球出在最坏的位置时的品质</summary>
+    public int Worst { get; init; }
+    public bool Reached { get; init; }
+    public StateDto[] States { get; init; } = [];
+    public double ThinkMs { get; init; }
+}
+
+/// <summary>算宏算到哪了。<paramref name="Best"/> 只在换了更好的时候给。</summary>
+public sealed record MacroNews(int Round, int Goal, int Step, int Width, long Seen, int Failed, MacroReply? Best);
+
+/// <summary>一条宏或求解器自己，在真实的随机球色下重复很多局的结果。</summary>
+public sealed record Trial
+{
+    public int Runs { get; init; }
+    public int Reached { get; init; }
+    public int Made { get; init; }
+    public int Broken { get; init; }
+    public int Stuck { get; init; }
+    public double Quality { get; init; }
+    public int Worst { get; init; }
+    public double HqPercent { get; init; }
+    public double Steps { get; init; }
+    public double Seconds { get; init; }
+    /// <summary>品质分布，十格</summary>
+    public int[] Spread { get; init; } = [];
+}
+
+public sealed record Failure(string Error);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(Setup)), JsonSerializable(typeof(CraftInfo)), JsonSerializable(typeof(Look)), JsonSerializable(typeof(StateDto)), JsonSerializable(typeof(Move)), JsonSerializable(typeof(Branch[])),
+ JsonSerializable(typeof(MacroReply)), JsonSerializable(typeof(MacroNews)), JsonSerializable(typeof(Trial)), JsonSerializable(typeof(Failure)), JsonSerializable(typeof(CraftAction[])), JsonSerializable(typeof(StateDto[]))]
+public sealed partial class Wire : JsonSerializerContext;

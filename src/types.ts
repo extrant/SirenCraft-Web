@@ -1,0 +1,41 @@
+export type Condition = 'Normal' | 'Good' | 'Excellent' | 'Poor' | 'Centered' | 'Sturdy' | 'Pliant' | 'Malleable' | 'Primed' | 'GoodOmen' | 'Robust';
+export type Outcome = 'InProgress' | 'Broken' | 'BelowRequirement' | 'Completed';
+
+export interface Custom {
+  level: number; difficulty: number; quality: number; durability: number;
+  progressDiv: number; qualityDiv: number; progressMod: number; qualityMod: number;
+  conditions: number; expert: boolean; canHq: boolean; requiredQuality: number; tiers: number[];
+  materialMiracle: number; steadyHand: number; odds?: number[];
+}
+
+export interface Setup {
+  recipe: number; custom?: Custom;
+  craftsmanship: number; control: number; cp: number; level: number;
+  specialist: boolean; manipulation: boolean; enhancedGood: boolean;
+  banned: string[]; target: number; topOnly: boolean; initialQuality: number; goodChance: number;
+}
+
+export interface State {
+  progress: number; quality: number; durability: number; cp: number; step: number; condition: Condition; combo: 'None' | 'BasicTouch' | 'StandardTouch' | 'Observe';
+  innerQuiet: number; wasteNot: number; manipulation: number; greatStrides: number; innovation: number; veneration: number; muscleMemory: number; finalAppraisal: number;
+  steadyHand: number; expedience: number; trainedPerfectionReady: boolean; trainedPerfectionActive: boolean; heartAndSoulReady: boolean; heartAndSoulActive: boolean;
+  quickInnovationLeft: number; carefulObservationLeft: number; materialMiracleLeft: number; steadyHandLeft: number; materialMiracleMs: number;
+}
+
+export interface Info {
+  maxProgress: number; maxQuality: number; maxDurability: number; maxCp: number; baseProgress: number; baseQuality: number; goal: number; minimumQuality: number;
+  tiers: number[]; expert: boolean; trainedEye: boolean; odds: number[]; problems: string[]; start: State;
+}
+
+export interface Skill { action: string; error?: string; cp: number; durability: number; success: number; progress: number; quality: number; keeps: boolean }
+export interface Eval { action: string; worth: number; win: number; seconds: number }
+export interface Branch { success: boolean; condition: Condition; odds: number; next: string; chance: number }
+export interface Line { actions: string[]; chance: number; seconds: number; length: number; quality: number; waits: boolean }
+export interface Look {
+  best: string; chance: number; seconds: number; goalQuality: number; win: number; made: number;
+  tiers: { quality: number; chance: number }[]; lines: Line[]; skills: Skill[]; evals: Eval[]; thinkMs: number;
+}
+export interface Move { state: State; success: boolean; odds: number; outcome: Outcome; successRate: number; skill: Skill; nextOdds: number[] }
+export interface MacroReply { actions: string[]; seconds: number; quality: number; worst: number; reached: boolean; states: State[]; thinkMs: number }
+export interface MacroNews { round: number; goal: number; step: number; width: number; seen: number; failed: number; best?: MacroReply }
+export interface Trial { runs: number; reached: number; made: number; broken: number; stuck: number; quality: number; worst: number; hqPercent: number; steps: number; seconds: number; spread: number[] }

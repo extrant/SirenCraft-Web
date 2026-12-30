@@ -1,0 +1,4 @@
+<Project>
+  <!-- 引擎目录有自己的一份，这里只管网页的两个项目 -->
+  <PropertyGroup><PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap></PropertyGroup>
+</Project>

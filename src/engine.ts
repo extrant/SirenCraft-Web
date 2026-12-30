@@ -1,0 +1,94 @@
+import { signal } from '@preact/signals';
+import type { Branch, Info, Look, MacroNews, MacroReply, Move, Setup, State, Trial } from './types';
+
+/** 0～1 的下载进度；1 表示可以用了 */
+export const loading = signal(0);
+export const failed = signal('');
+
+const files = ['rlvl.tsv', 'level_adjust.tsv', 'recipes.tsv', 'missions.tsv', 'consumables.tsv', 'gear.tsv', 'materia.tsv', 'actions.tsv', 'action_ids.tsv', 'action_icons.tsv', 'suite.tsv', 'condition_odds.tsv', 'expert.net'];
+let data: Promise<Record<string, ArrayBuffer>> | undefined;
+/** 数据只下载一次，两个 Worker 和配方搜索共用 */
+export const load = () => data ??= (async () => {
+  const out: Record<string, ArrayBuffer> = {};
+  let done = 0;
+  await Promise.all(files.map(async f => {
+    const r = await fetch(new URL('./data/' + f, document.baseURI));
+    if (!r.ok) throw new Error(`${f} 下载失败（${r.status}）`);
+    out[f] = await r.arrayBuffer();
+    loading.value = Math.max(loading.value, ++done / files.length * 0.5);
+  }));
+  return out;
+})();
+
+export class Cancelled extends Error {}
+
+class Thread {
+  private worker?: Worker;
+  private ready?: Promise<void>;
+  private id = 0;
+  private waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void; progress?: (p: any) => void }>();
+  constructor(private main: boolean) {}
+
+  start() {
+    return this.ready ??= (async () => {
+      const d = await load();
+      const w = this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = ({ data: m }) => {
+        const x = this.waiting.get(m.id);
+        if (!x) return;
+        if (m.progress !== undefined) { x.progress?.(m.progress); return; }
+        this.waiting.delete(m.id);
+        if (m.error) x.no(new Error(m.error)); else x.ok(m.value);
+      };
+      w.onerror = e => { const err = new Error(e.message || '求解引擎没能启动'); for (const x of this.waiting.values()) x.no(err); this.waiting.clear(); };
+      await this.send('start', [new URL('./engine/dotnet.js', document.baseURI).href, d]);
+      if (this.main) loading.value = 1;
+    })();
+  }
+
+  private send(f: string, a: unknown[], progress?: (p: any) => void) {
+    return new Promise<any>((ok, no) => { const id = ++this.id; this.waiting.set(id, { ok, no, progress }); this.worker!.postMessage({ id, f, a }); });
+  }
+
+  async call(f: string, a: unknown[], progress?: (p: any) => void) { await this.start(); return this.send(f, a, progress); }
+
+  /** 长时间的计算停不下来，只能关掉整个 Worker，下次用时重开 */
+  stop() {
+    this.worker?.terminate();
+    this.worker = this.ready = undefined;
+    for (const x of this.waiting.values()) x.no(new Cancelled('已取消'));
+    this.waiting.clear();
+  }
+}
+
+/** 一个管每步的求解，另一个管算宏和重复试验，互不耽误 */
+const quick = new Thread(true), slow = new Thread(false);
+export const boot = () => quick.start().catch(e => { failed.value = e.message; });
+export const stopSlow = () => slow.stop();
+
+export const describe = (s: Setup): Promise<Info> => quick.call('Describe', [s]);
+export const look = (s: Setup, st: State): Promise<Look> => quick.call('Look', [s, st]);
+export const branches = (s: Setup, st: State, a: string): Promise<Branch[]> => quick.call('Branches', [s, st, a]);
+export const play = (s: Setup, st: State, a: string, success: boolean, next: string): Promise<Move> => quick.call('Play', [s, st, a, success, next, -1, -1]);
+export const roll = (s: Setup, st: State, a: string, dice: [number, number]): Promise<Move> => quick.call('Play', [s, st, a, true, 'Normal', ...dice]);
+export const macro = (s: Setup, width: number, most: number, guard: boolean, progress?: (p: MacroNews) => void): Promise<MacroReply> => slow.call('Macro', [s, width, most, guard], progress);
+export const worst = (s: Setup, actions: string[]): Promise<number> => quick.call('Worst', [s, actions]);
+/** 分几批做，好显示进度、也能中途取消 */
+export async function trial(s: Setup, actions: string[] | null, from: State | null, runs: number, batch: number, progress?: (t: Trial) => void): Promise<Trial> {
+  let sum: Trial | undefined;
+  for (let i = 0; i * batch < runs; i++) {
+    const t: Trial = await slow.call('Try', [s, actions ?? '', from ?? '', batch, i + 1]);
+    sum = sum ? merge(sum, t) : t;
+    progress?.(sum);
+  }
+  return sum!;
+}
+function merge(a: Trial, b: Trial): Trial {
+  const runs = a.runs + b.runs, made = a.made + b.made;
+  const over = (x: number, n: number, y: number, m: number, all: number) => all ? (x * n + y * m) / all : 0;
+  return {
+    runs, made, reached: a.reached + b.reached, broken: a.broken + b.broken, stuck: a.stuck + b.stuck, worst: !a.made ? b.worst : !b.made ? a.worst : Math.min(a.worst, b.worst),
+    quality: over(a.quality, a.made, b.quality, b.made, made), hqPercent: over(a.hqPercent, a.made, b.hqPercent, b.made, made),
+    steps: over(a.steps, a.runs, b.steps, b.runs, runs), seconds: over(a.seconds, a.runs, b.seconds, b.runs, runs), spread: a.spread.map((x, i) => x + b.spread[i]),
+  };
+}

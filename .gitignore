@@ -1,0 +1,11 @@
+node_modules/
+dist/
+bin/
+obj/
+.dotnet/
+.claude/
+/engine/
+/public/engine/
+/public/data/*
+!/public/data/levels.json
+*.user
