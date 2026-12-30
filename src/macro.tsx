@@ -1,4 +1,4 @@
-import { signal, useSignal } from '@preact/signals';
+import { effect, signal, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { Cancelled, macro, play, stopSlow, worst } from './engine';
 import { hqPercent } from './data';
@@ -15,6 +15,14 @@ interface Search { key: string; info: Info; since: number; news?: MacroNews; bes
 const result = signal<Result | null>(null);
 const search = signal<Search | null>(null);
 const error = signal('');
+/** 没找到宏，换成实时求解才有戏 */
+const needLive = signal(false);
+/** 没找到宏的真实原因：先看必要品质，再看步数，最后才是装备 */
+function why(info: Info) {
+  const short = longest.value < 60 ? `现在限了 ${longest.value} 步，放宽步数也许能行。` : '';
+  if (info.minimumQuality > 0) return `这个配方品质不到 ${info.minimumQuality} 就算失败，没找到能做到的宏。宏看不到球色，只能按通常球色算。${short}`;
+  return short ? `没找到做得完的宏。${short}` : '没找到做得完的宏，进展做不满。换更好的装备和食药再试。';
+}
 const options = S.saved('macroOptions', macroDefaults);
 const longest = S.saved('macroMost', 60);
 /** 防黑球：按最高品质和低品质出在最坏的位置来算 */
@@ -22,11 +30,14 @@ const guard = S.saved('macroGuard', false);
 const copied = signal<Set<number>>(new Set());
 const keyOf = (s: Setup) => JSON.stringify([s, guard.value]);
 
+// 换了配方、属性或步数上限，上次的提示就不作数了
+effect(() => { void (S.ready.value && keyOf(S.ready.value)); void longest.value; void guard.value; error.value = ''; needLive.value = false; });
+
 async function solve() {
   const setup = S.ready.value, info = S.info.value;
   if (!setup || !info) return;
   const key = keyOf(setup), careful = guard.value;
-  stopSlow(); error.value = ''; result.value = null; copied.value = new Set();
+  stopSlow(); error.value = ''; needLive.value = false; result.value = null; copied.value = new Set();
   search.value = { key, info, since: performance.now(), best: -1, rounds: [] };
   const take = (m: MacroReply) => {
     if (result.value && m.actions.join() === result.value.actions.join()) return;
@@ -43,7 +54,7 @@ async function solve() {
       // 换了更好的那一下只报结果，不算搜索的一步
       search.value = { ...s, best, rounds, news: n.width ? n : { ...n, goal: s.news?.goal ?? n.goal, step: s.news?.step ?? 0, width: s.news?.width ?? 0 } };
     });
-    if (m.actions.length) take(m); else error.value = '在这个步数里没找到做得完的走法。把步数上限调高，或者换更好的装备和食药。';
+    if (m.actions.length) take(m); else { error.value = why(info); needLive.value = info.minimumQuality > 0 || info.expert; }
     search.value = null;
   } catch (e) { if (!(e instanceof Cancelled)) { search.value = null; error.value = (e as Error).message; } }
 }
@@ -54,7 +65,7 @@ async function follow(text: string) {
   const setup = S.ready.value, info = S.info.value;
   if (!setup || !info) return;
   const { actions, unknown } = fromText(text);
-  error.value = ''; stop();
+  error.value = ''; needLive.value = false; stop();
   if (!actions.length) { error.value = '没有认出技能。贴游戏里的宏，或者用逗号隔开的技能名都行。'; return; }
   const states: State[] = [], done: string[] = [];
   let st = info.start, why = '';
@@ -149,12 +160,12 @@ export function MacroPage() {
   const st = r?.states[seen ?? r.states.length - 1], buffs = st ? buffsOf(st) : [];
   return <div class="page">
     <section class="panel hero">
-      {busy ? <Progress s={busy} low={r?.worst ?? -1} /> : r ? <Verdict r={r} /> : <><h1>给 {S.title.value} 算一条宏</h1><p>全程按通常球色算，不指望高品质，只用必定成功的技能。够不到目标时，尽量把品质做高。</p></>}
+      {busy ? <Progress s={busy} low={r?.worst ?? -1} /> : r ? <Verdict r={r} /> : <><h1>给 {S.title.value} 算一条宏</h1><p>全程按通常球色算，不指望高品质，只用必定成功的技能。够不到目标时，尽量把品质做高。</p>{S.info.value?.expert && !needLive.value && <p class="note warn bar">这是高难配方，球色会打乱固定宏，比如大进展会让它提前做完。建议边做边看球色。<button class="btn small" onClick={() => { S.mode.value = 'live'; }}>用实时求解</button></p>}</>}
       {!busy && <div class="acts bar"><button class="btn primary" disabled={!S.ready.value} onClick={solve}>{r ? '重新算' : '开始算'}</button><button class="btn" onClick={() => { pasting.value = !pasting.value; }} aria-expanded={pasting.value}>试试我自己的宏</button>
         <label class="inline" for="most">最多 <select id="most" value={longest.value} onChange={e => { longest.value = +e.currentTarget.value; }}><option value="60">步数不限</option><option value="26">26 步（两个宏）</option><option value="13">13 步（一个宏）</option></select></label>
         {!S.info.value?.expert && <Switch id="guard" label="防黑球" note="撞上黑球也要达标，品质会低一些" on={guard.value} onChange={v => { guard.value = v; }} />}</div>}
       {pasting.value && !busy && <form class="paste" onSubmit={e => { e.preventDefault(); void follow(paste.value); pasting.value = false; }}><label for="paste">把宏贴进来，看它在这身装备上能做到多少</label><textarea id="paste" rows={6} value={paste.value} onInput={e => { paste.value = e.currentTarget.value; }} placeholder={'/ac 坚信 <wait.3>\n/ac 掌握 <wait.2>'} /><button class="btn primary">走一遍</button></form>}
-      {error.value && <p class="note bad" role="alert">{error.value}</p>}
+      {error.value && <p class="note bad bar" role="alert">{error.value}{needLive.value && <button class="btn small" onClick={() => { S.mode.value = 'live'; }}>用实时求解</button>}</p>}
       {stale && !busy && <p class="note warn">配方或属性改过了，下面还是旧的结果。</p>}
     </section>
     {r && st && <>
