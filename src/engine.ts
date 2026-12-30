@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import type { Branch, HqPlan, Info, Look, MacroNews, MacroReply, Move, Setup, State, Trial } from './types';
+import type { Branch, HqPlan, Info, Look, MacroNews, MacroReply, Move, NeedNews, NeedPart, NeedReply, Setup, Stat, State, Trial } from './types';
 
 declare const __ENGINE__: string;
 /** 0～1 的下载进度；1 表示可以用了 */
@@ -86,6 +86,16 @@ export const shorter = (s: Setup, actions: string[], width: number, guard: boole
 export const worst = (s: Setup, actions: string[]): Promise<number> => quick.call('Worst', [s, actions]);
 /** 初期品质至少要 need 时，最少放哪几个 HQ 素材 */
 export const hq = (s: Setup, need: number): Promise<HqPlan> => quick.call('Hq', [s, need]);
+/** 反推属性要打很多局，分给几个线程同时算；算完就关掉，不占内存 */
+const helpers = Array.from({ length: Math.min(3, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2))) }, () => new Thread(false));
+const idle = [...helpers], queue: ((t: Thread) => void)[] = [];
+let round = 0;
+export function stopNeeds() { round++; queue.length = 0; idle.splice(0, idle.length, ...helpers); helpers.forEach(t => t.stop()); }
+export async function need(s: Setup, want: number, part: NeedPart, panel: Stat, food: string, potion: string, progress?: (n: NeedNews) => void): Promise<NeedReply> {
+  const mine = round, t = idle.shift() ?? await new Promise<Thread>(ok => queue.push(ok));
+  try { return await t.call('Need', [s, want, part, panel, food, potion], progress); }
+  finally { if (mine === round) { const next = queue.shift(); if (next) next(t); else idle.push(t); } }
+}
 /** 分几批做，好显示进度、也能中途取消 */
 export async function trial(s: Setup, actions: string[] | null, from: State | null, runs: number, batch: number, progress?: (t: Trial) => void): Promise<Trial> {
   let sum: Trial | undefined;

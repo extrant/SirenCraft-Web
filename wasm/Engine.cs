@@ -23,6 +23,13 @@ public sealed class Engine(GameData data, ValueNet net)
     {
         var key = System.Text.Json.JsonSerializer.Serialize(q, Wire.Default.Setup);
         if (_jobs.TryGetValue(key, out var hit)) return hit;
+        var job = Make(q);
+        if (_jobs.Count > 64) _jobs.Clear();
+        return _jobs[key] = job;
+    }
+
+    private Job Make(Setup q)
+    {
         if (q.Level is < 1 or > 100) throw new ArgumentException("等级应在 1 到 100 之间");
         if (q.Craftsmanship < 1 || q.Control < 1 || q.Cp < 1) throw new ArgumentException("作业精度、加工精度和制作力都要填");
         if (q.Cp > 2000 || q.Craftsmanship > 20000 || q.Control > 20000) throw new ArgumentException("人物属性太大，检查一下有没有多打一位");
@@ -39,8 +46,7 @@ public sealed class Engine(GameData data, ValueNet net)
             s = s.With(SolveService.WithGoodChance(s.ConditionOdds, q.GoodChance > 0 ? q.GoodChance : SolveService.UsualGoodChance));
         }
         var goal = q.Target > 0 ? Math.Clamp(q.Target, Math.Min(r.RequiredQuality, s.MaxQuality), s.MaxQuality) : s.Goal(r);
-        if (_jobs.Count > 64) _jobs.Clear();
-        return _jobs[key] = new(r, s, new Advisor(_planner, r, s, goal, topOnly: q.TopOnly), goal, real);
+        return new(r, s, new Advisor(_planner, r, s, goal, topOnly: q.TopOnly), goal, real);
     }
 
     private (Recipe, CraftSpec) Known(Setup q, Crafter crafter)
@@ -89,7 +95,7 @@ public sealed class Engine(GameData data, ValueNet net)
         if (q.Craftsmanship < r.RequiredCraftsmanship) problems.Add($"作业精度不够开工：需要 {r.RequiredCraftsmanship}，现在 {q.Craftsmanship}");
         if (q.Control < r.RequiredControl) problems.Add($"加工精度不够开工：需要 {r.RequiredControl}，现在 {q.Control}");
         if (r.SpecialistOnly && !q.Specialist) problems.Add("这个配方只有专家能做");
-        if (r.RequiredStatus != 0) problems.Add("这个配方要在部落的制作设施里做，设施给的加成没有算进来");
+        if (r.RequiredStatus != 0) problems.Add("这个配方要在部落的制作设施里做，还要装备指定的护手");
         return new()
         {
             MaxProgress = s.MaxProgress, MaxQuality = s.MaxQuality, MaxDurability = s.MaxDurability, MaxCp = s.MaxCP, BaseProgress = s.BaseProgress, BaseQuality = s.BaseQuality, Goal = goal, MinimumQuality = s.MinimumQuality,
@@ -219,6 +225,41 @@ public sealed class Engine(GameData data, ValueNet net)
         var full = CraftFactory.InitialQuality(r, s.MaxQuality, [.. g.Select(x => x.Amount)]);
         if (CraftFactory.FewestHq(r, s.MaxQuality, need) is not { } plan) return new() { Full = full };
         return new() { Full = full, Quality = CraftFactory.InitialQuality(r, s.MaxQuality, plan), Items = [.. g.Select((x, i) => new HqItem(x.Item, x.Amount, plan[i])).Where((_, i) => g[i].CanBeHq)] };
+    }
+
+    /// <summary>
+    /// 达标率要到 <paramref name="want"/>，还差多少属性。<paramref name="part"/> 是 Now（先看现在够不够）、<see cref="StatKind"/> 之一或 Food，
+    /// 分开算是为了能同时开几个线程。属性都是吃完食药之后的；不够开工要求时从开工要求算起。
+    /// </summary>
+    /// <param name="panel">不吃食药的面板，只有换食药要用</param>
+    public NeedReply Need(Setup q, double want, string part, StatDto panel, string food, string potion, Action<NeedNews>? progress = null)
+    {
+        if (want is < 0.5 or > 0.999) throw new ArgumentException("达标率应在 50% 到 99.9% 之间");
+        var r = Get(q).Recipe;
+        StatTrial? Build(Stats s)
+        {
+            if (s.Craftsmanship < r.RequiredCraftsmanship || s.Control < r.RequiredControl) return null;
+            var x = q with { Craftsmanship = s.Craftsmanship, Control = s.Control, Cp = s.CP };
+            var j = Make(x);
+            return new(j.Spec, j.Real, j.Advisor, new Advisor(_planner, j.Recipe, j.Spec, j.Goal, depth: 1, topOnly: x.TopOnly), Begin(x, j.Spec), j.Goal);
+        }
+        var from = new Stats(Math.Max(q.Craftsmanship, r.RequiredCraftsmanship), Math.Max(q.Control, r.RequiredControl), q.Cp);
+        var finder = new StatFinder(Build, want, progress == null ? null : n => progress(new(StatDto.From(n.Trying), n.Sure, n.Games, n.Reached, n.All)));
+        if (part == "Now")
+        {
+            var (rate, games) = finder.Measure(from);
+            return new() { From = StatDto.From(from), To = StatDto.From(from), Enough = rate >= want, Rate = rate, Games = games };
+        }
+        if (part == "Food")
+        {
+            string Key(Consumable? c) => c == null ? "" : $"{c.Item}:{(c.Hq ? 1 : 0)}";
+            Consumable? Find(string key) => data.Consumables.FirstOrDefault(c => Key(c) == key);
+            var foods = finder.Foods(data.Consumables, new(panel.Craftsmanship, panel.Control, panel.Cp), Find(food), Find(potion));
+            return new() { From = StatDto.From(from), Foods = [.. foods.Select(f => new FoodDto(Key(f.Food), Key(f.Potion), StatDto.From(f.Total), f.Enough, f.Rate, f.Games))] };
+        }
+        if (!Enum.TryParse<StatKind>(part, out var kind)) throw new ArgumentException($"不认识的属性 {part}");
+        var n = finder.Find(kind, from);
+        return new() { From = StatDto.From(from), To = StatDto.From(n.To), Enough = n.Enough, Rate = n.Rate, Games = n.Games };
     }
 
     /// <summary>重复很多局。<paramref name="macro"/> 为 null 时由求解器每步现算。</summary>

@@ -2,6 +2,7 @@ import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { foods, foodText, knownOdds, levels, recipeLevels, search, type Recipe } from './data';
 import { conditions, groups, jobs, skills } from './skills';
+import { Needs } from './needs';
 import * as S from './store';
 import { Choice, Icon, Num, Orb, Switch, cx } from './ui';
 
@@ -135,7 +136,7 @@ export function SetupPage() {
       <Choice name="source" label="配方来源" value={mode} options={[['known', '游戏里的配方'], ['custom', '自定义']]} onChange={v => { if (v === 'custom') S.customize(S.info.value ?? undefined); else S.useCustom.value = false; }} />
       {mode === 'known' ? <><RecipePicker /><Facts /><div class="acts"><button class="btn small" onClick={() => { S.custom.value = null; S.customize(S.info.value ?? undefined); }}>拿它改成自定义</button></div></> : <><CustomForm /><Facts /></>}
     </section>
-    <Character /><SkillFilter />
+    <Character /><Needs /><SkillFilter />
     <div class="acts wide end"><button class="btn" onClick={() => { back.current!(); close(); }}>取消</button><button class="btn primary" onClick={close}>用这套</button></div>
   </div>;
 }

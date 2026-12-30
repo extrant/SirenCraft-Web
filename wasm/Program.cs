@@ -46,6 +46,8 @@ public static partial class Bridge
         => Safe(e => JsonSerializer.Serialize(e.Shorten(Setup(setup), Actions(macro) ?? [], width, guard, p => progress(JsonSerializer.Serialize(p, Wire.Default.MacroNews))), Wire.Default.MacroReply));
     [JSExport] internal static string Worst(string setup, string macro) => Safe(e => e.Worst(Setup(setup), Actions(macro) ?? []).ToString());
     [JSExport] internal static string Hq(string setup, int need) => Safe(e => JsonSerializer.Serialize(e.Hq(Setup(setup), need), Wire.Default.HqPlan));
+    [JSExport] internal static string Need(string setup, double want, string part, string panel, string food, string potion, [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> progress)
+        => Safe(e => JsonSerializer.Serialize(e.Need(Setup(setup), want, part, JsonSerializer.Deserialize(panel, Wire.Default.StatDto) ?? throw new ArgumentException("内容为空"), food, potion, p => progress(JsonSerializer.Serialize(p, Wire.Default.NeedNews))), Wire.Default.NeedReply));
     [JSExport] internal static string Try(string setup, string macro, string state, int runs, int seed)
         => Safe(e => JsonSerializer.Serialize(e.Try(Setup(setup), Actions(macro), state.Length == 0 ? null : State(state), runs, seed), Wire.Default.Trial));
 }

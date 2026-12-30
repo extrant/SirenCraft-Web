@@ -104,6 +104,8 @@ progress::-webkit-progress-bar { background: var(--well); } progress::-webkit-pr
 
 /* 配方和属性 */
 .setup { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); } .setup .wide { grid-column: 1 / -1; } .setup .choice { display: grid; }
+.need-list { display: grid; } .need-list > div { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 4px 16px; align-items: baseline; padding: 11px 0; border-top: 1px solid var(--line); } .need-list dt { color: var(--dim); } .need-list .ok dt { color: var(--ink); }
+.need-list b { font-size: 20px; font-weight: 600; } .need-list small { margin-left: 12px; font-size: 15px; color: var(--dim); } .need-foods { display: grid; gap: 10px; } .need-foods li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; } .need-foods b { font-size: 17px; } .need-foods small { display: block; margin: 2px 0 0; }
 .picker { display: grid; gap: 12px; } .picker ul { grid-auto-rows: max-content; max-height: 262px; overflow: auto; display: grid; gap: 6px; padding: 2px; }
 .picker li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 14px; min-height: 48px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); cursor: pointer; font-size: 17px; transition: border-color .15s, background .15s; }
 .picker li b { font-weight: 400; } .picker li span { font-size: 15px; color: var(--dim); } .picker li:hover, .picker li.at { background: var(--on); } .picker [aria-selected=true] { border-color: var(--hot); } .picker [aria-selected=true] b { font-weight: 700; }
@@ -236,6 +238,7 @@ code { font: 15px Consolas, monospace; overflow-wrap: anywhere; } summary { curs
 @keyframes draw { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px -10px -10px 0); } }
 
 @media (max-width: 1240px) { .desk, .desk.two { grid-template-columns: 40px minmax(0, 1fr); } .desk.two { grid-template-columns: minmax(0, 1fr); } .desk > .aside { grid-column: 1 / -1; } .aside .gauges { grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); } .macros { grid-template-columns: minmax(0, 1fr); } .macro-options { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } .macro-options h2 { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .need-list > div { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1000px) { .setup { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 820px) {
   .news-open { display: none; }

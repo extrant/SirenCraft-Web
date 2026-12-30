@@ -16,7 +16,7 @@ self.addEventListener('message', async ({ data: { id, f, a } }: MessageEvent) =>
       return;
     }
     const args = a.map(text);
-    if (f === 'Macro' || f === 'Shorten') args.push((progress: string) => self.postMessage({ id, progress: JSON.parse(progress) }));
+    if (f === 'Macro' || f === 'Shorten' || f === 'Need') args.push((progress: string) => self.postMessage({ id, progress: JSON.parse(progress) }));
     const value = JSON.parse(engine[f](...args));
     self.postMessage(value.error ? { id, error: value.error } : { id, value });
   } catch (e) {

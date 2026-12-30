@@ -149,9 +149,32 @@ public sealed record HqPlan
     public HqItem[] Items { get; init; } = [];
 }
 
+/// <summary>作业精度、加工精度、制作力</summary>
+public sealed record StatDto(int Craftsmanship, int Control, int Cp)
+{
+    public static StatDto From(Stats s) => new(s.Craftsmanship, s.Control, s.CP);
+}
+
+/// <summary>一套食药。<paramref name="Food"/> 和 <paramref name="Potion"/> 是“物品编号:是否 HQ”，不用就是空的。</summary>
+public sealed record FoodDto(string Food, string Potion, StatDto Total, bool Enough, double Rate, int Games);
+
+/// <summary>还差多少属性。加到 <see cref="To"/> 时实打 <see cref="Games"/> 局，达标率是 <see cref="Rate"/>。</summary>
+public sealed record NeedReply
+{
+    public StatDto? From { get; init; }
+    public StatDto? To { get; init; }
+    public bool Enough { get; init; }
+    public double Rate { get; init; }
+    public int Games { get; init; }
+    public FoodDto[] Foods { get; init; } = [];
+}
+
+/// <summary>反推算到哪了：正在试哪套属性，打了几局、达标几局。<paramref name="Sure"/> 表示已经在做最后确认。</summary>
+public sealed record NeedNews(StatDto Trying, bool Sure, int Games, int Reached, long All);
+
 public sealed record Failure(string Error);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Setup)), JsonSerializable(typeof(CraftInfo)), JsonSerializable(typeof(Look)), JsonSerializable(typeof(StateDto)), JsonSerializable(typeof(Move)), JsonSerializable(typeof(Branch[])),
- JsonSerializable(typeof(MacroReply)), JsonSerializable(typeof(MacroNews)), JsonSerializable(typeof(Trial)), JsonSerializable(typeof(HqPlan)), JsonSerializable(typeof(Failure)), JsonSerializable(typeof(CraftAction[])), JsonSerializable(typeof(StateDto[]))]
+ JsonSerializable(typeof(MacroReply)), JsonSerializable(typeof(MacroNews)), JsonSerializable(typeof(Trial)), JsonSerializable(typeof(HqPlan)), JsonSerializable(typeof(StatDto)), JsonSerializable(typeof(NeedReply)), JsonSerializable(typeof(NeedNews)), JsonSerializable(typeof(Failure)), JsonSerializable(typeof(CraftAction[])), JsonSerializable(typeof(StateDto[]))]
 public sealed partial class Wire : JsonSerializerContext;

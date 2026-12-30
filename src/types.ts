@@ -40,4 +40,9 @@ export interface MacroReply { actions: string[]; seconds: number; quality: numbe
 export interface MacroNews { round: number; goal: number; step: number; width: number; seen: number; failed: number; best?: MacroReply; most: number }
 /** 最少放几个 HQ 素材。quality 是这样放得到的初期品质，凑不够时是 0；full 是全放 HQ 的初期品质 */
 export interface HqPlan { quality: number; full: number; items: { item: number; amount: number; hq: number }[] }
+export interface Stat { craftsmanship: number; control: number; cp: number }
+/** 先看现在够不够，再分别看加哪一项、换什么食药 */
+export type NeedPart = 'Now' | 'All' | 'Craftsmanship' | 'Control' | 'CP' | 'Food';
+export interface NeedReply { from?: Stat; to?: Stat; enough: boolean; rate: number; games: number; foods: { food: string; potion: string; total: Stat; enough: boolean; rate: number; games: number }[] }
+export interface NeedNews { trying: Stat; sure: boolean; games: number; reached: number; all: number }
 export interface Trial { runs: number; reached: number; made: number; broken: number; stuck: number; quality: number; worst: number; hqPercent: number; steps: number; seconds: number; spread: number[] }

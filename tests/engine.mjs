@@ -38,4 +38,14 @@ for (const id of [35829, 38282, 37470]) { const [m, d] = call('Macro', { ...who,
   console.log('抽球色 38282 高品质', g, '最高品质', t, '填 25% 时', g2, '；高难 38253 高品质', g3, '；说明里的概率', odds.slice(0, 4));
   if (Math.abs(g - 0.12) > 0.002 || Math.abs(t - 0.0192) > 0.002 || Math.abs(g2 - 0.25) > 0.002 || Math.abs(odds[1] - 0.12) > 1e-9) { console.error('抽球色的概率不对'); process.exit(1); }
 }
+// 反推属性：不够时三项一起加能找到够的；换食药给的总数和“描述”用的是同一套算法；开工要求不够时从开工要求算起
+{
+  const s = { ...who, specialist: false, recipe: 36988, craftsmanship: 5100, control: 4700, cp: 620 }, panel = { craftsmanship: 5100, control: 4700, cp: 620 };
+  let news = 0; const go = (q, part, w = 0.95) => call('Need', q, w, part, panel, '', '', () => { news++; });
+  const [now, a] = go(s, 'Now'), [all, b] = go(s, 'All'), [food, c] = go(s, 'Food');
+  console.log('反推 36988 现在', now.rate, a.toFixed(0), 'ms；一起加', all.to, all.rate, b.toFixed(0), 'ms；食药', food.foods, c.toFixed(0), 'ms；进度', news, '次');
+  const [low] = go({ ...s, recipe: 38253, craftsmanship: 100 }, 'Now');
+  console.log('开工要求', low.from, low.rate);
+  if (now.enough || !all.enough || all.rate < 0.95 || all.to.control <= 4700 || !food.foods.length || food.foods.some(f => f.enough !== f.rate >= 0.95) || !news || low.from.craftsmanship <= 100 || !go(s, 'Nope')[0].error) { console.error('反推属性不对'); process.exit(1); }
+}
 process.exit(0);
