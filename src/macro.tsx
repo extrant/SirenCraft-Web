@@ -8,7 +8,7 @@ import * as S from './store';
 import type { HqPlan, Info, MacroNews, MacroReply, Setup, State } from './types';
 import { buffsOf, copy, cx, Gauges, hasTiers, Icon, Roll, Switch, tierName, tierText } from './ui';
 
-interface Result { key: string; info: Info; actions: string[]; states: State[]; worst: number; own: boolean; reached: boolean; guard: boolean;
+interface Result { key: string; info: Info; actions: string[]; states: State[]; worst: number; own: boolean; reached: boolean; guard: boolean; /** 按满品质算的 */ full: boolean;
   /** 缩短过：原来有几步 */ was?: number; /** 试过，没有更短的 */ tight?: boolean }
 interface Round { no: number; goal: number; got?: number }
 /** 正在算：全部是引擎报上来的真实情况 */
@@ -28,21 +28,26 @@ const options = S.saved('macroOptions', macroDefaults);
 const longest = S.saved('macroMost', 60);
 /** 防黑球：按最高品质和低品质出在最坏的位置来算 */
 const guard = S.saved('macroGuard', false);
+/** 冲满品质：不止够目标，品质做满才停 */
+const full = S.saved('macroFull', false);
 const copied = signal<Set<number>>(new Set());
-const keyOf = (s: Setup) => JSON.stringify([s, guard.value]);
+/** 收藏品够了最高档离满品质还有差距时，这个开关才有意义 */
+const canFull = (i: Info | null | undefined) => !!i && hasTiers(i) && i.maxQuality - i.goal >= 10;
+/** 算宏时真正用的目标 */
+const aim = (setup: Setup, info: Info) => full.value && canFull(info) ? { setup: { ...setup, target: info.maxQuality }, info: { ...info, goal: info.maxQuality }, full: true } : { setup, info, full: false };
+const keyOf = (s: Setup) => JSON.stringify([S.info.value ? aim(s, S.info.value).setup : s, guard.value]);
 
 // 换了配方、属性或步数上限，上次的提示就不作数了
-effect(() => { void (S.ready.value && keyOf(S.ready.value)); void longest.value; void guard.value; error.value = ''; needLive.value = false; });
+effect(() => { void (S.ready.value && keyOf(S.ready.value)); void longest.value; void guard.value; void full.value; error.value = ''; needLive.value = false; });
 
 async function solve() {
-  const setup = S.ready.value, info = S.info.value;
-  if (!setup || !info) return;
-  const key = keyOf(setup), careful = guard.value;
+  if (!S.ready.value || !S.info.value) return;
+  const { setup, info, full: whole } = aim(S.ready.value, S.info.value), key = keyOf(S.ready.value), careful = guard.value && !info.expert;
   stopSlow(); error.value = ''; needLive.value = false; result.value = null; copied.value = new Set();
   search.value = { key, info, since: performance.now(), best: -1, rounds: [] };
   const take = (m: MacroReply) => {
     if (result.value && m.actions.join() === result.value.actions.join()) return;
-    result.value = { key, info, actions: m.actions, states: m.states, worst: m.worst, own: true, reached: m.reached, guard: careful }; copied.value = new Set();
+    result.value = { key, info, actions: m.actions, states: m.states, worst: m.worst, own: true, reached: m.reached, guard: careful, full: whole }; copied.value = new Set();
   };
   try {
     const m = await macro(setup, 400, longest.value, careful, n => {
@@ -61,8 +66,9 @@ async function solve() {
 }
 /** 品质不降，接着找步数更少的。找到一条就换上，再从它往下找 */
 async function shorten() {
-  const setup = S.ready.value, from = result.value;
-  if (!setup || !from || from.key !== keyOf(setup)) return;
+  const from = result.value;
+  if (!S.ready.value || !S.info.value || !from || from.key !== keyOf(S.ready.value)) return;
+  const { setup } = aim(S.ready.value, S.info.value);
   const key = from.key, info = from.info, was = from.was ?? from.actions.length;
   stopSlow(); error.value = ''; needLive.value = false;
   search.value = { key, info, since: performance.now(), best: from.guard ? from.worst : from.states.at(-1)!.quality, rounds: [], short: true };
@@ -111,8 +117,8 @@ function Hq({ r }: { r: Result }) {
 
 /** 照着别人的宏走一遍，全程通常球色 */
 async function follow(text: string) {
-  const setup = S.ready.value, info = S.info.value;
-  if (!setup || !info) return;
+  if (!S.ready.value || !S.info.value) return;
+  const { setup, info, full: whole } = aim(S.ready.value, S.info.value), key = keyOf(S.ready.value);
   const { actions, unknown } = fromText(text);
   error.value = ''; needLive.value = false; stop();
   if (!actions.length) { error.value = '没有认出技能。贴游戏里的宏，或者用逗号隔开的技能名都行。'; return; }
@@ -126,27 +132,28 @@ async function follow(text: string) {
   error.value = why;
   if (!done.length) return;
   const least = await worst(setup, done).catch(() => -1);
-  result.value = { key: keyOf(setup), info, actions: done, states, worst: least, own: false, reached: (guard.value ? least : st.quality) >= info.goal && st.progress >= info.maxProgress, guard: guard.value };
+  result.value = { key, info, actions: done, states, worst: least, own: false, reached: (guard.value && !info.expert ? least : st.quality) >= info.goal && st.progress >= info.maxProgress, guard: guard.value && !info.expert, full: whole };
   copied.value = new Set();
 }
 
 const count = (n: number) => n >= 10000 ? `${(n / 10000).toFixed(n < 1e6 ? 1 : 0)} 万` : String(n);
 
 /** 刻度尺：实心是撞上黑球也保得住的，斜纹是不撞黑球才有的 */
-function Ruler({ q, low, max, goal, trying, busy, info }: { q: number; low: number; max: number; goal: number; trying?: number; busy?: boolean; info: Info }) {
+function Ruler({ q, low, max, goal, trying, busy, info, guard }: { guard?: boolean; q: number; low: number; max: number; goal: number; trying?: number; busy?: boolean; info: Info }) {
   const tiers = info.tiers.map((t, k) => ({ t, k })).filter(x => x.t > 0);
   const w = (v: number) => Math.min(100, Math.max(0, v / max * 100)), small = [50, 100, 200, 500, 1000, 2000, 5000].find(x => max / x <= 25) ?? 10000, big = small * 5;
-  const black = low >= 0 && low < q, safe = black ? low : q, flip = w(low) < 30, left = goal - q;
+  const black = low >= 0 && low < q, shown = black || !!guard && low >= 0, safe = black ? low : q, flip = w(low) < 30, left = goal - q;
+  const kept = info.tiers.filter(t => t > 0 && low >= t).length;
   const nums: number[] = []; for (let v = 0; v < max * 0.94; v += big) nums.push(v);
   return <div class={cx('ruler', busy && 'busy')}>
-    <div class="ruler-top">{black && <span class={flip ? undefined : 'left'} style={flip ? { left: w(low) + '%' } : { right: 100 - w(low) + '%' }}>撞上黑球最低 <b><Roll v={low} /></b></span>}
-      {trying !== undefined ? w(trying) < 78 ? <span class="hot" style={{ left: w(trying) + '%' }}>正在试 <b>{trying}</b></span> : <span class="hot left" style={{ right: 100 - w(trying) + '%', visibility: black && w(trying) - w(low) < 18 ? 'hidden' : undefined }}>正在试 <b>{trying}</b></span>
-        : left > 0 && q >= 0 && (w(q) < 74 ? !(black && flip && w(q) - w(low) < 30) : !black || w(q) - w(low) > 32) && <span class={w(q) < 74 ? undefined : 'left'} style={w(q) < 74 ? { left: w(q) + '%' } : { right: 100 - w(q) + '%' }}>还差 <b>{left}</b></span>}</div>
-    <div class="ruler-bar" role="img" aria-label={`品质 ${Math.max(0, q)}，满分 ${max}${black ? `，撞上黑球最低 ${low}` : ''}`}>
+    <div class="ruler-top">{shown && <span class={flip ? undefined : 'left'} style={flip ? { left: w(low) + '%' } : { right: 100 - w(low) + '%' }}>{guard ? '保底' : '撞上黑球最低'} <b><Roll v={low} /></b>{guard && kept > 0 && `，够${tierName[kept - 1]}`}</span>}
+      {trying !== undefined ? w(trying) < 78 ? <span class="hot" style={{ left: w(trying) + '%' }}>正在试 <b>{trying}</b></span> : <span class="hot left" style={{ right: 100 - w(trying) + '%', visibility: shown && w(trying) - w(low) < 18 ? 'hidden' : undefined }}>正在试 <b>{trying}</b></span>
+        : left > 0 && q >= 0 && (w(q) < 74 ? !(shown && flip && w(q) - w(low) < 30) : !shown || w(q) - w(low) > 32) && <span class={w(q) < 74 ? undefined : 'left'} style={w(q) < 74 ? { left: w(q) + '%' } : { right: 100 - w(q) + '%' }}>还差 <b>{left}</b></span>}</div>
+    <div class="ruler-bar" role="img" aria-label={`品质 ${Math.max(0, q)}，满分 ${max}${black ? `，${guard ? '撞上黑球也有' : '撞上黑球最低'} ${low}` : ''}`}>
       <i class="soft" style={{ width: w(q) + '%' }} /><i style={{ width: w(safe) + '%' }} />{tiers.map(({ t, k }) => <u key={k} class="tier" style={{ left: w(t) + '%' }} />)}{goal < max && !tiers.some(x => x.t === goal) && <u class="goal" style={{ left: w(goal) + '%' }} />}{trying !== undefined && <u style={{ left: w(trying) + '%' }} />}
       <s style={{ '--s': small / max * 100 + '%', '--b': big / max * 100 + '%' }} /></div>
     {tiers.length > 0 && <div class="ruler-tiers">{tiers.map(({ t, k }) => <span key={k} class={cx(q >= t && 'got', w(t) > 97 && 'end')} style={w(t) > 97 ? undefined : { left: w(t) + '%' }}><b>{q >= t && '✓ '}{tierName[k]}</b> <em>{Math.round(t / 10)}</em></span>)}</div>}
-    <div class="ruler-nums" aria-hidden="true">{nums.map(v => <span key={v} style={{ left: w(v) + '%' }}>{v}</span>)}<span>{max}</span></div>
+    <div class="ruler-nums" aria-hidden="true">{nums.map(v => <span key={v} class={w(v) > 88 ? 'close' : w(v) > 76 ? 'near' : undefined} style={{ left: w(v) + '%' }}>{v}</span>)}<span>{max}</span></div>
   </div>;
 }
 
@@ -158,7 +165,7 @@ function Progress({ s, low }: { s: Search; low: number }) {
   const line = (k: string, v: string | number) => <div><dt>{k}</dt><dd>{v}</dd></div>;
   return <section class="search" aria-label="计算过程">
     <header><h1>{s.short ? `品质不降，在找比 ${steps} 步更少的` : has ? '还在找更好的，下面这条可以先用' : `正在算 ${S.title.value}`}</h1><span class="time">{Math.max(0, (now.value - s.since) / 1000).toFixed(1)} 秒</span><button class={cx('btn', has && 'primary')} onClick={stop}>{has ? '够了，就用这条' : '取消'}</button></header>
-    {s.info.maxQuality > 0 && <Ruler q={q} low={has ? low : -1} max={s.info.maxQuality} goal={s.info.goal} trying={s.short ? undefined : n?.goal} info={s.info} busy />}
+    {s.info.maxQuality > 0 && <Ruler q={q} low={has ? low : -1} max={s.info.maxQuality} goal={s.info.goal} trying={s.short ? undefined : n?.goal} info={s.info} guard={guard.value && !s.info.expert} busy />}
     <div class="search-in"><dl class="lines">{s.short ? <>{line('现在这条', `${steps} 步`)}{line('正在试', n ? `${n.most} 步以内` : '—')}{line('品质不低于', s.best)}</> : <>{line('已经做到', has ? s.best : '还没有')}{line('正在试', n?.goal ?? '—')}{n && n.failed > Math.max(0, s.best) ? line('试过没做到', n.failed) : line('满品质', s.info.maxQuality)}</>}{line('这轮推到', `第 ${n?.step ?? 0} 步`)}{n?.width === 0 && s.short ? line('做法', '逐步删换') : line('每步保留', `${n?.width ?? 0} 个局面`)}{line('一共看过', count(n?.seen ?? 0))}</dl>
       <ol class="rounds" tabIndex={0} aria-label="每一轮的结果">{[...s.rounds].reverse().map((r, i) => <li key={r.no} class={cx(i === 0 && r.got === undefined && 'trying', r.got !== undefined && 'got')}><span>第 {r.no} 轮</span><span>试 {r.goal}{s.short && ' 步以内'}</span><b>{r.got !== undefined ? `找到 ${r.got}${s.short ? ' 步' : ''}` : i === 0 ? '进行中' : s.short ? '没找到' : '没找到更好的'}</b></li>)}</ol></div>
     <p class="sr" role="status">{s.short ? `现在 ${steps} 步` : has ? `已经做到品质 ${s.best}` : '正在计算'}</p>
@@ -172,14 +179,14 @@ function Steps({ r, at }: { r: Result; at: number | null }) {
 }
 
 function Verdict({ r }: { r: Result }) {
-  const end = r.states.at(-1)!, i = r.info, full = end.progress >= i.maxProgress, black = !i.expert && r.worst >= 0 && r.worst < end.quality;
-  const title = !full ? '这条宏做不完' : r.was && r.was > r.actions.length ? `少了 ${r.was - r.actions.length} 步，品质没有降低` : r.reached ? r.guard ? '达标，撞上黑球也够' : '达标' : r.own ? r.guard ? '够不到目标，这是保底最高的一条' : '够不到目标，这是找到的品质最高的一条' : '这条宏到不了目标';
+  const end = r.states.at(-1)!, i = r.info, made = end.progress >= i.maxProgress, aimed = r.full ? '满品质' : '目标', black = !i.expert && r.worst >= 0 && r.worst < end.quality;
+  const title = !made ? '这条宏做不完' : r.was && r.was > r.actions.length ? `少了 ${r.was - r.actions.length} 步，品质没有降低` : r.reached ? r.full ? r.guard ? '满品质，撞上黑球也满' : '满品质' : r.guard ? '达标，撞上黑球也够' : '达标' : r.own ? r.guard ? `够不到${aimed}，这是保底最高的一条` : `够不到${aimed}，这是找到的品质最高的一条` : `这条宏到不了${aimed}`;
   const fig = (k: string, v: string | number) => <div><dt>{k}</dt><dd>{v}</dd></div>;
   return <><div class="verdict-top"><div><h1>{title}</h1><p class="headline"><strong><Roll v={end.quality} from={0} ms={700} /></strong><span>/ {i.maxQuality} 品质</span></p></div>
     <dl class="figures">{hasTiers(i) ? fig('收藏价值', Math.floor(end.quality / 10)) : fig('HQ 率', hqPercent(end.quality, i.maxQuality) + '%')}{fig('步', r.actions.length)}{fig('秒', secondsOf(r.actions, options.value.extra))}</dl></div>
-    {i.maxQuality > 0 && <Ruler q={end.quality} low={black ? r.worst : -1} max={i.maxQuality} goal={i.goal} info={i} />}
+    {i.maxQuality > 0 && <Ruler q={end.quality} low={black || r.guard ? r.worst : -1} max={i.maxQuality} goal={i.goal} info={i} guard={r.guard} />}
     {hasTiers(i) && <p class="tier-text">{tierText(i, end.quality)}{black && i.tiers.some(t => t > 0 && end.quality >= t && r.worst < t) && '；撞上黑球可能掉档'}</p>}
-    {r.own && r.reached && !r.guard && black && r.worst < i.goal && <p class="note warn">撞上黑球时可能不达标，最坏只有 {r.worst}。想要稳，打开“防黑球”再算。</p>}<Hq r={r} /></>;
+    {r.own && r.reached && !r.guard && black && r.worst < i.goal && <p class="note warn">撞上黑球时可能{r.full ? '做不满' : '不达标'}，最坏只有 {r.worst}。想要稳，打开“防黑球”再算。</p>}<Hq r={r} /></>;
 }
 
 const tint: Record<string, string> = { 推进展: 'progress', 加品质: 'quality', 增益: 'buff', 保耐久: 'durability' };
@@ -215,7 +222,8 @@ export function MacroPage() {
       {busy ? <Progress s={busy} low={r?.worst ?? -1} /> : r ? <Verdict r={r} /> : <><h1>给 {S.title.value} 算一条宏</h1><p>全程按通常球色算，不指望高品质，只用必定成功的技能。够不到目标时，尽量把品质做高。</p>{S.info.value?.expert && !needLive.value && <p class="note warn bar">这是高难配方，球色会打乱固定宏，比如大进展会让它提前做完。建议边做边看球色。<button class="btn small" onClick={() => { S.mode.value = 'live'; }}>用实时求解</button></p>}</>}
       {!busy && <div class="acts bar"><button class="btn primary" disabled={!S.ready.value} onClick={solve}>{r ? '重新算' : '开始算'}</button>{r && !stale && r.states.at(-1)?.progress === r.info.maxProgress && <button class="btn" disabled={r.tight} onClick={shorten}>{r.tight ? `${r.actions.length} 步，没找到更短的` : '继续优化至更少的步数'}</button>}<button class="btn" onClick={() => { pasting.value = !pasting.value; }} aria-expanded={pasting.value}>试试我自己的宏</button>
         <label class="inline" for="most">最多 <select id="most" value={longest.value} onChange={e => { longest.value = +e.currentTarget.value; }}><option value="60">步数不限</option><option value="26">26 步（两个宏）</option><option value="13">13 步（一个宏）</option></select></label>
-        {!S.info.value?.expert && <Switch id="guard" label="防黑球" note="撞上黑球也要达标，品质会低一些" on={guard.value} onChange={v => { guard.value = v; }} />}</div>}
+        {!S.info.value?.expert && <Switch id="guard" label="防黑球" note="撞上黑球也要达标，通常会多几步" on={guard.value} onChange={v => { guard.value = v; }} />}
+        {canFull(S.info.value) && <Switch id="full" label="冲满品质" note={`够了最高档也不停，做到 ${S.info.value!.maxQuality} 为止`} on={full.value} onChange={v => { full.value = v; }} />}</div>}
       {pasting.value && !busy && <form class="paste" onSubmit={e => { e.preventDefault(); void follow(paste.value); pasting.value = false; }}><label for="paste">把宏贴进来，看它在这身装备上能做到多少</label><textarea id="paste" rows={6} value={paste.value} onInput={e => { paste.value = e.currentTarget.value; }} placeholder={'/ac 坚信 <wait.3>\n/ac 掌握 <wait.2>'} /><button class="btn primary">走一遍</button></form>}
       {error.value && <p class="note bad bar" role="alert">{error.value}{needLive.value && <button class="btn small" onClick={() => { S.mode.value = 'live'; }}>用实时求解</button>}</p>}
       {stale && !busy && <p class="note warn">配方或属性改过了，下面还是旧的结果。</p>}
