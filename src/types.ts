@@ -42,7 +42,7 @@ export interface Look {
 }
 export interface Move { state: State; success: boolean; odds: number; outcome: Outcome; successRate: number; skill: Skill; nextOdds: number[] }
 export interface MacroReply { actions: string[]; seconds: number; quality: number; worst: number; reached: boolean; states: State[]; thinkMs: number }
-export interface MacroNews { round: number; goal: number; step: number; width: number; seen: number; failed: number; best?: MacroReply; most: number }
+export interface MacroNews { round: number; goal: number; step: number; width: number; seen: number; failed: number; best?: MacroReply; most: number; /** 在做精确搜索，step 是算完了百分之几 */ exact?: boolean }
 /** 最少放几个 HQ 素材。quality 是这样放得到的初期品质，凑不够时是 0；full 是全放 HQ 的初期品质 */
 export interface HqPlan { quality: number; full: number; items: { item: number; amount: number; hq: number }[] }
 export interface Stat { craftsmanship: number; control: number; cp: number }

@@ -1,6 +1,6 @@
 import { effect, signal, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { Cancelled, hq, macro, play, shorter, stopSlow, worst } from './engine';
+import { Cancelled, Crashed, hq, macro, play, shorter, stopSlow, worst } from './engine';
 import { hqPercent, itemNames } from './data';
 import { fromText, macroDefaults, secondsOf, toMacros } from './macrotext';
 import { nameOf, skill } from './skills';
@@ -58,11 +58,11 @@ async function solve() {
       let best = s.best;
       if (n.best) { take(n.best); best = careful ? n.best.worst : n.best.quality; rounds[rounds.length - 1] = { ...rounds.at(-1)!, got: best }; }
       // 换了更好的那一下只报结果，不算搜索的一步
-      search.value = { ...s, best, rounds, news: n.width ? n : { ...n, goal: s.news?.goal ?? n.goal, step: s.news?.step ?? 0, width: s.news?.width ?? 0 } };
+      search.value = { ...s, best, rounds, news: n.width ? n : { ...n, goal: s.news?.goal ?? n.goal, step: s.news?.step ?? 0, width: s.news?.width ?? 0, exact: s.news?.exact } };
     });
     if (m.actions.length) take(m); else { error.value = why(info); needLive.value = info.minimumQuality > 0 || info.expert; }
     search.value = null;
-  } catch (e) { if (!(e instanceof Cancelled)) { search.value = null; error.value = (e as Error).message; } }
+  } catch (e) { if (!(e instanceof Cancelled)) { search.value = null; error.value = e instanceof Crashed && result.peek()?.key === key ? '设备内存不够，没法接着找更好的。下面这条可以用。' : (e as Error).message; } }
 }
 /** 品质不降，接着找步数更少的。找到一条就换上，再从它往下找 */
 async function shorten() {
@@ -87,7 +87,7 @@ async function shorten() {
     });
     if (m.actions.length) take(m);
     search.value = null; result.value = { ...result.value!, tight: true };
-  } catch (e) { if (!(e instanceof Cancelled)) { search.value = null; error.value = (e as Error).message; } }
+  } catch (e) { if (!(e instanceof Cancelled)) { search.value = null; error.value = e instanceof Crashed && result.peek()?.key === key ? '设备内存不够，没法接着找更好的。下面这条可以用。' : (e as Error).message; } }
 }
 const stop = () => { stopSlow(); search.value = null; };
 
@@ -166,7 +166,7 @@ function Progress({ s, low }: { s: Search; low: number }) {
   return <section class="search" aria-label="计算过程">
     <header><h1>{s.short ? `品质不降，在找比 ${steps} 步更少的` : has ? '还在找更好的，下面这条可以先用' : `正在算 ${S.title.value}`}</h1><span class="time">{Math.max(0, (now.value - s.since) / 1000).toFixed(1)} 秒</span><button class={cx('btn', has && 'primary')} onClick={stop}>{has ? '够了，就用这条' : '取消'}</button></header>
     {s.info.maxQuality > 0 && <Ruler q={q} low={has ? low : -1} max={s.info.maxQuality} goal={s.info.goal} trying={s.short ? undefined : n?.goal} info={s.info} guard={guard.value && !s.info.expert} busy />}
-    <div class="search-in"><dl class="lines">{s.short ? <>{line('现在这条', `${steps} 步`)}{line('正在试', n ? `${n.most} 步以内` : '—')}{line('品质不低于', s.best)}</> : <>{line('已经做到', has ? s.best : '还没有')}{line('正在试', n?.goal ?? '—')}{n && n.failed > Math.max(0, s.best) ? line('试过没做到', n.failed) : line('满品质', s.info.maxQuality)}</>}{line('这轮推到', `第 ${n?.step ?? 0} 步`)}{n?.width === 0 && s.short ? line('做法', '逐步删换') : line('每步保留', `${n?.width ?? 0} 个局面`)}{line('一共看过', count(n?.seen ?? 0))}</dl>
+    <div class="search-in"><dl class="lines">{s.short ? <>{line('现在这条', `${steps} 步`)}{line('正在试', n ? `${n.most} 步以内` : '—')}{line('品质不低于', s.best)}</> : <>{line('已经做到', has ? s.best : '还没有')}{line('正在试', n?.goal ?? '—')}{n && n.failed > Math.max(0, s.best) ? line('试过没做到', n.failed) : line('满品质', s.info.maxQuality)}</>}{n?.exact ? line('这轮算完', `${n.step}%`) : line('这轮推到', `第 ${n?.step ?? 0} 步`)}{n?.width === 0 && s.short ? line('做法', '逐步删换') : line(n?.exact ? '每层保留' : '每步保留', `${n?.width ?? 0} 个局面`)}{line('一共看过', count(n?.seen ?? 0))}</dl>
       <ol class="rounds" tabIndex={0} aria-label="每一轮的结果">{[...s.rounds].reverse().map((r, i) => <li key={r.no} class={cx(i === 0 && r.got === undefined && 'trying', r.got !== undefined && 'got')}><span>第 {r.no} 轮</span><span>试 {r.goal}{s.short && ' 步以内'}</span><b>{r.got !== undefined ? `找到 ${r.got}${s.short ? ' 步' : ''}` : i === 0 ? '进行中' : s.short ? '没找到' : '没找到更好的'}</b></li>)}</ol></div>
     <p class="sr" role="status">{s.short ? `现在 ${steps} 步` : has ? `已经做到品质 ${s.best}` : '正在计算'}</p>
   </section>;

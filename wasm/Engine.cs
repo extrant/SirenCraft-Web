@@ -193,7 +193,7 @@ public sealed class Engine(GameData data, ValueNet net)
         {
             var fresh = p.Best != null && !ReferenceEquals(p.Best, told);
             if (fresh) told = p.Best;
-            progress(new(p.Round, p.Goal, p.Step, p.Width, p.Seen, p.Failed, fresh ? Reply(p.Best!) : null, p.Most));
+            progress(new(p.Round, p.Goal, p.Step, p.Width, p.Seen, p.Failed, fresh ? Reply(p.Best!) : null, p.Most, p.Exact));
         });
         return plan == null ? new() { ThinkMs = Stopwatch.GetElapsedTime(t).TotalMilliseconds } : Reply(plan);
 

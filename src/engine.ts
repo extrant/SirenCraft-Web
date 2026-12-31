@@ -22,6 +22,8 @@ export const load = () => data ??= (async () => {
 })();
 
 export class Cancelled extends Error {}
+/** 引擎垮了，多半是设备内存不够。已经关掉，下次用时重开 */
+export class Crashed extends Error {}
 
 class Thread {
   private worker?: Worker;
@@ -39,6 +41,7 @@ class Thread {
         if (!x) return;
         if (m.progress !== undefined) { x.progress?.(m.progress); return; }
         this.waiting.delete(m.id);
+        if (m.dead) { console.warn(m.error); this.stop(); x.no(new Crashed('设备内存不够，算不下去了。关掉几个别的网页再试。')); return; }
         if (m.error) x.no(new Error(m.error)); else x.ok(m.value);
       };
       w.onerror = e => { const err = new Error(e.message || '求解引擎没能启动'); for (const x of this.waiting.values()) x.no(err); this.waiting.clear(); };
