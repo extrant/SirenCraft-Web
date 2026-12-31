@@ -37,15 +37,15 @@ public sealed class Engine(GameData data, ValueNet net)
         var (r, s) = q.Custom is { } c ? Build(c, q) : Known(q, crafter);
         // 制作是收尾的最后手段，不许禁
         s = s.With(banned: q.Banned.Where(a => a is not (CraftAction.None or CraftAction.BasicSynthesis)).Aggregate(0UL, (m, a) => m | 1UL << (int)a));
-        // 用户自己填了概率，求解和抽球色都用填的；没填时求解按 18%，抽球色按实机的 12%
+        // 用户自己填了概率，求解和抽球色都用填的；没填时求解按 18%，抽球色 90 级以上按实机的 12%，以下没有实机记录，仍按配方表
         var high = (q.Custom?.Level ?? data.LevelRow(r, q.Level).Level) >= 90;
         var real = s;
-        if (!s.Expert && q.Custom?.Odds == null && s.ConditionOdds[(int)Condition.Good] > 0 && (q.GoodChance > 0 || high))
+        if (!s.Expert && q.Custom?.Odds == null && s.ConditionOdds[(int)Condition.Good] > 0)
         {
-            real = s.With(SolveService.WithGoodChance(s.ConditionOdds, q.GoodChance > 0 ? q.GoodChance : SolveService.RealGoodChance));
+            if (q.GoodChance > 0 || high) real = s.With(SolveService.WithGoodChance(s.ConditionOdds, q.GoodChance > 0 ? q.GoodChance : SolveService.RealGoodChance));
             s = s.With(SolveService.WithGoodChance(s.ConditionOdds, q.GoodChance > 0 ? q.GoodChance : SolveService.UsualGoodChance));
         }
-        var goal = q.Target > 0 ? Math.Clamp(q.Target, Math.Min(r.RequiredQuality, s.MaxQuality), s.MaxQuality) : s.Goal(r);
+        var goal = q.Target > 0 ? Math.Clamp(q.Target, Math.Min(s.MinimumQuality, s.MaxQuality), s.MaxQuality) : s.Goal(r);
         return new(r, s, new Advisor(_planner, r, s, goal, topOnly: q.TopOnly, tuning: q.Tuning), goal, real);
     }
 

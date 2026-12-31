@@ -124,7 +124,7 @@ function Goal() {
       <Num id="initial" label="初期品质" value={S.initialQuality.value} max={i?.maxQuality ?? 99999} hint="HQ 素材带来的" onChange={v => { S.initialQuality.value = v; }} /></div>
     <div class="acts">{full > 0 && <button class="btn small" onClick={() => { S.initialQuality.value = full; }}>素材全用 HQ：{full}</button>}
       {i && i.tiers.some(q => q > 0) && i.tiers.map((q, k) => q > 0 && <button key={k} class="btn small" onClick={() => { S.target.value = q; }}>收藏价值 {q / 10}</button>)}</div>
-    {i && !i.expert && <Num id="good" label="高品质出现率 %" value={Math.round(S.goodChance.value * 100)} max={60} hint="0 是默认。90 级以上实机是 12% 左右：操练台和模拟按 12% 抽，求解按 18% 算（这样满分率更高）。填了就都用填的" onChange={v => { S.goodChance.value = v / 100; }} />}
+    {i && !i.expert && <Num id="good" label="高品质出现率 %" value={Math.round(S.goodChance.value * 100)} max={60} hint="0 是默认。90 级以上实机是 12% 左右：操练台和模拟按 12% 抽，求解都按 18% 算（这样 HQ 率更稳）。填了就都用填的" onChange={v => { S.goodChance.value = v / 100; }} />}
   </div>;
 }
 
