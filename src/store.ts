@@ -12,7 +12,7 @@ export function saved<T>(key: string, init: T): Signal<T> {
   return s;
 }
 
-export type Mode = 'live' | 'macro' | 'practice' | 'review';
+export type Mode = 'live' | 'macro' | 'practice' | 'review' | 'gear';
 /** 正在改配方和属性 */
 export const configuring = signal(false);
 export const mode = saved<Mode>('mode', 'macro');
@@ -43,11 +43,12 @@ export const samePanel = computed(() => Object.keys(panels.value).every(k => k =
 /** 食药各记一份，值是“物品编号:是否 HQ” */
 export const food = saved('food', '');
 export const potion = saved('potion', '');
-export const total = computed(() => {
-  const p = panel.value, base = { craftsmanship: p.craftsmanship, control: p.control, cp: p.cp };
+/** 这个面板吃完食药是多少 */
+export function fed(base: { craftsmanship: number; control: number; cp: number }) {
   const a = bonus(foods.value.get(food.value), base), b = bonus(foods.value.get(potion.value), base);
   return { craftsmanship: base.craftsmanship + a.craftsmanship + b.craftsmanship, control: base.control + a.control + b.control, cp: base.cp + a.cp + b.cp };
-});
+}
+export const total = computed(() => { const { craftsmanship, control, cp } = panel.value; return fed({ craftsmanship, control, cp }); });
 
 export const banned = saved<string[]>('banned', []);
 /** 调过的求解参数，不随配方变 */

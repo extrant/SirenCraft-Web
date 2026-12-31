@@ -5,7 +5,7 @@ using SirenCraft.Solver;
 namespace SirenCraft.Web;
 
 /// <summary>网页要的全部计算。不碰浏览器，所以本机也能测。</summary>
-public sealed class Engine(GameData data, ValueNet net)
+public sealed class Engine(GameData data, ValueNet net, string directory)
 {
     /// <param name="Spec">求解用的</param>
     /// <param name="Real">抽球色用的：普通配方出高品质的概率按实机记录，其余和 <paramref name="Spec"/> 一样</param>
@@ -17,7 +17,7 @@ public sealed class Engine(GameData data, ValueNet net)
     private readonly Planner _planner = new(net) { TimePrice = Planner.UsualTimePrice };
     private readonly Dictionary<string, Job> _jobs = [];
 
-    public static Engine Load(string directory) => new(new GameData(directory), ValueNet.Load(Path.Combine(directory, "solver", "expert.net")));
+    public static Engine Load(string directory) => new(new GameData(directory), ValueNet.Load(Path.Combine(directory, "solver", "expert.net")), directory);
 
     private Job Get(Setup q)
     {
@@ -236,15 +236,23 @@ public sealed class Engine(GameData data, ValueNet net)
     {
         if (want is < 0.5 or > 0.999) throw new ArgumentException("达标率应在 50% 到 99.9% 之间");
         var r = Get(q).Recipe;
+        string Key(Consumable? c) => c == null ? "" : $"{c.Item}:{(c.Hq ? 1 : 0)}";
+        Consumable? Find(string key) => data.Consumables.FirstOrDefault(c => Key(c) == key);
+        var from = new Stats(Math.Max(q.Craftsmanship, r.RequiredCraftsmanship), Math.Max(q.Control, r.RequiredControl), q.Cp);
+        // 装备表里配得出现在的面板，才说得准往上还能加多少；自己填的更高，就不查
+        var can = part is "Now" or "Food" || q.Custom != null || q.Level < GearRange.TopLevel(data) ? null : Gear(r.Job, int.MaxValue);
+        Stats Worn(Stats total) { var p = GearRange.Panel(total, Find(food), Find(potion)); return q.Specialist ? new(p.Craftsmanship - Crafter.SpecialistBonus.Craftsmanship, p.Control - Crafter.SpecialistBonus.Control, p.CP - Crafter.SpecialistBonus.CP) : p; }
+        if (can != null && !can.Reaches(Worn(new(q.Craftsmanship, q.Control, q.Cp)))) can = null;
+        var capped = false;
         StatTrial? Build(Stats s)
         {
+            if (can != null && s != from && !can.Reaches(Worn(s))) { capped = true; return null; }
             if (s.Craftsmanship < r.RequiredCraftsmanship || s.Control < r.RequiredControl) return null;
             // 要打很多局，一律搜 2 层：3 层慢十倍，结果几乎一样
             var x = q with { Craftsmanship = s.Craftsmanship, Control = s.Control, Cp = s.CP, Tuning = q.Tuning == null ? null : q.Tuning with { Depth = null } };
             var j = Make(x);
             return new(j.Spec, j.Real, j.Advisor, new Advisor(_planner, j.Recipe, j.Spec, j.Goal, depth: 1, topOnly: x.TopOnly, tuning: x.Tuning), Begin(x, j.Spec), j.Goal);
         }
-        var from = new Stats(Math.Max(q.Craftsmanship, r.RequiredCraftsmanship), Math.Max(q.Control, r.RequiredControl), q.Cp);
         var finder = new StatFinder(Build, want, progress == null ? null : n => progress(new(StatDto.From(n.Trying), n.Sure, n.Games, n.Reached, n.All)));
         if (part == "Now")
         {
@@ -253,14 +261,84 @@ public sealed class Engine(GameData data, ValueNet net)
         }
         if (part == "Food")
         {
-            string Key(Consumable? c) => c == null ? "" : $"{c.Item}:{(c.Hq ? 1 : 0)}";
-            Consumable? Find(string key) => data.Consumables.FirstOrDefault(c => Key(c) == key);
             var foods = finder.Foods(data.Consumables, new(panel.Craftsmanship, panel.Control, panel.Cp), Find(food), Find(potion));
             return new() { From = StatDto.From(from), Foods = [.. foods.Select(f => new FoodDto(Key(f.Food), Key(f.Potion), StatDto.From(f.Total), f.Enough, f.Rate, f.Games))] };
         }
         if (!Enum.TryParse<StatKind>(part, out var kind)) throw new ArgumentException($"不认识的属性 {part}");
         var n = finder.Find(kind, from);
-        return new() { From = StatDto.From(from), To = StatDto.From(n.To), Enough = n.Enough, Rate = n.Rate, Games = n.Games };
+        var tool = can == null || n.To == from || Gear(r.Job, GearRange.CraftedLevel(data)).Reaches(Worn(n.To)) ? null
+            : data.Gear.Values.Where(g => (g.Jobs >> r.Job & 1) == 1 && g.Level <= q.Level).MaxBy(g => g.ItemLevel)?.Name;
+        return new() { From = StatDto.From(from), To = StatDto.From(n.To), Enough = n.Enough, Rate = n.Rate, Games = n.Games, Checked = can != null, Capped = capped, Tool = tool };
+    }
+
+    private readonly Dictionary<(int, int), GearRange> _gear = [];
+    private GearRange Gear(int job, int itemLevel) => _gear.TryGetValue((job, itemLevel), out var g) ? g : _gear[(job, itemLevel)] = GearRange.Of(data, job, itemLevel);
+
+    /// <summary>
+    /// 宏在多大的属性范围里照样做得完，品质也不比现在低（够目标就行）；连现在都做不完时是 null。
+    /// 作业精度只管进展、加工精度只管品质、制作力只管够不够用，互不相干，所以三项分开找，合起来也成立。
+    /// </summary>
+    public MacroRange? Range(Setup q, CraftAction[] macro, bool guard, string food, string potion)
+    {
+        var (r, _, _, goal) = Get(q);
+        Consumable? Find(string key) => data.Consumables.FirstOrDefault(c => $"{c.Item}:{(c.Hq ? 1 : 0)}" == key);
+        var (a, b) = (Find(food), Find(potion));
+        var panel = GearRange.Panel(new(q.Craftsmanship, q.Control, q.Cp), a, b);
+        int Quality(Stats p)
+        {
+            var t = StatFinder.Total(p, a, b);
+            if (t.Craftsmanship < r.RequiredCraftsmanship || t.Control < r.RequiredControl || p.CP < 1) return -1;
+            var x = q with { Craftsmanship = t.Craftsmanship, Control = t.Control, Cp = t.CP };
+            var crafter = Crafter.FromTotal(t, q.Level, q.Specialist, q.Manipulation, q.EnhancedGood);
+            var s = q.Custom is { } c ? Build(c, x).Item2 : Known(x, crafter).Item2;
+            var solver = new MacroSolver(_planner, s, Begin(q, s), guard);
+            return solver.Run(macro) is { } plan && plan.End.Progress >= s.MaxProgress ? solver.Counts(plan) : -1;
+        }
+        var least = Math.Min(goal, Quality(panel));
+        if (least < 0) return null;
+        // 从现在往一个方向走，走到不行为止
+        int Edge(int from, int step, int end, Func<int, Stats> at) { while (from != end && Quality(at(from + step)) >= least) from += step; return from; }
+        int up = panel.Craftsmanship * 13 / 10, most = Edge(panel.Craftsmanship, 1, up, v => panel with { Craftsmanship = v });
+        return new(Edge(panel.Craftsmanship, -1, 1, v => panel with { Craftsmanship = v }), most == up ? 0 : most, Edge(panel.Control, -1, 1, v => panel with { Control = v }), Edge(panel.CP, -1, 1, v => panel with { CP = v }),
+            q.Custom != null ? 1 : data.Recipes.Values.Count(x => Spec(x).Equals(Spec(r))));
+
+        static object Spec(Recipe r) => (r.RecipeLevel, r.MaxAdjustLevel, (r.DifficultyFactor, r.QualityFactor, r.DurabilityFactor), (r.RequiredCraftsmanship, r.RequiredControl, r.RequiredQuality), (r.ExpertFlag, r.Collectable, r.TiersArePercent, r.Mission > 0), r.Collectable ? r.Tiers : default);
+    }
+
+    private readonly Dictionary<string, MeldPlan.Way[]> _ways = [];
+    /// <summary>NQ 装备的编号在 HQ 的上加这么多</summary>
+    private const int Nq = 1_000_000;
+    private Dictionary<int, GearItem>? _all;
+    private Dictionary<int, int>? _materiaLevels;
+    private static IEnumerable<int[]> Table(string path) => File.ReadLines(path).Skip(1).Select(l => l.Split('\t').Select(int.Parse).ToArray());
+    private Dictionary<int, GearItem> AllGear()
+    {
+        if (_all != null) return _all;
+        _all = data.Gear.Values.Where(g => g.ItemLevel >= g.Level).ToDictionary(g => g.Id);
+        // 装备表里记的是 HQ 的数值，NQ 的另有一张；上限两种一样
+        foreach (var x in Table(Path.Combine(directory, "nq.tsv")))
+            if (_all.TryGetValue(x[0], out var g)) _all[x[0] + Nq] = g with { Id = x[0] + Nq, Hq = false, Stats = new(x[1], x[2], x[3]) };
+        return _all;
+    }
+
+    /// <summary>这个职业能穿的装备，每个部位从好到差。品级比等级还低的是幻化用的复制品，不列</summary>
+    public WearDto[] Wear(int job) => [.. AllGear().Values.Where(g => (g.Jobs >> job & 1) == 1).OrderByDescending(g => g.ItemLevel).ThenByDescending(g => g.Level)
+        .Select(g => new WearDto(g.Id, g.Name, MeldPlan.Choices.Place(g), g.Level, g.ItemLevel, g.Sockets, g.Overmeld, g.Id > Nq, StatDto.From(g.Stats), StatDto.From(g.Cap)))];
+
+    /// <summary>三项都够到 <paramref name="lines"/> 的最省配装，一条线一套</summary>
+    /// <param name="level">穿几级的装备，0 是满级</param>
+    /// <param name="banned">不想用的魔晶石</param>
+    /// <param name="worn">每一格指定穿哪件</param>
+    public MeldSet[] Melds(int job, int level, StatDto[] lines, int[] banned, PutDto[] worn)
+    {
+        var top = level == 0 || level >= GearRange.TopLevel(data);
+        _materiaLevels ??= Table(Path.Combine(directory, "materia_level.tsv")).ToDictionary(x => x[0], x => x[1]);
+        static Stats Of(StatDto? s) => s == null ? new() : new(s.Craftsmanship, s.Control, s.Cp);
+        GearItem? Put(PutDto x) => x.Item >= 0 ? AllGear().GetValueOrDefault(x.Item) : new(-1, "自己填的", 0, 0, 0, x.ItemLevel, !x.Nq, Of(x.Stats), Of(x.Cap), x.Sockets, x.Overmeld, false);
+        var choices = new MeldPlan.Choices(data, job, top ? GearRange.CraftedLevel(data) : GearRange.CraftedLevel(data, job, level), banned.ToHashSet(), [.. worn.Select(Put)], _ways, top ? 0 : level, _materiaLevels);
+        return [.. lines.Select(l => MeldPlan.Find(choices, new(l.Craftsmanship, l.Control, l.Cp)) is not { } p ? new MeldSet(l, 0, [], StatDto.From(choices.Most))
+            : new(StatDto.From(p.Stats), p.Count, [.. p.Pieces.Select(x => new MeldPieceDto(x.Item.Id, x.Item.Name, x.Item.ItemLevel, StatDto.From(x.Stats), StatDto.From(x.Item.Cap),
+                [.. x.Melds.Select(m => new MeldDto(m.Materia.Item, m.Materia.Name, m.Materia.Stat, m.Materia.Grade, m.Materia.Value, m.Chance))]))]))];
     }
 
     /// <summary>重复很多局。<paramref name="macro"/> 为 null 时由求解器每步现算。</summary>

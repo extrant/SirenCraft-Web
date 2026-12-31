@@ -169,14 +169,32 @@ public sealed record NeedReply
     public double Rate { get; init; }
     public int Games { get; init; }
     public FoodDto[] Foods { get; init; } = [];
+    /// <summary>查过装备镶不镶得出，<see cref="To"/> 是镶得出的数</summary>
+    public bool Checked { get; init; }
+    /// <summary>再往上就镶不出来了</summary>
+    public bool Capped { get; init; }
+    /// <summary>光靠制作装到不了 <see cref="To"/>，还要这件品级更高的工具</summary>
+    public string? Tool { get; init; }
 }
 
 /// <summary>反推算到哪了：正在试哪套属性，打了几局、达标几局。<paramref name="Sure"/> 表示已经在做最后确认。</summary>
 public sealed record NeedNews(StatDto Trying, bool Sure, int Games, int Reached, long All);
 
+/// <summary>一条宏在多大的属性范围里照样能用，都是不吃食药的面板。作业精度太高会提前搓完，所以有上限；没碰到上限时 <see cref="Most"/> 是 0。<see cref="Same"/> 是规格完全一样的配方有几个，含自己</summary>
+public sealed record MacroRange(int Craftsmanship, int Most, int Control, int Cp, int Same);
+/// <summary>一颗魔晶石和它的成功率</summary>
+public sealed record MeldDto(int Item, string Name, string Stat, int Grade, int Value, double Chance);
+/// <summary>能穿的一件。<see cref="Level"/> 是装备等级，<see cref="ItemLevel"/> 是品级</summary>
+public sealed record WearDto(int Item, string Name, int Slot, int Level, int ItemLevel, int Sockets, bool Overmeld, bool Nq, StatDto Stats, StatDto Cap);
+/// <summary>指定穿哪件：<see cref="Item"/> 是 0 就自动选，是 -1 就用填的数值</summary>
+public sealed record PutDto(int Item, StatDto? Stats = null, StatDto? Cap = null, int ItemLevel = 0, int Sockets = 0, bool Overmeld = false, bool Nq = false);
+public sealed record MeldPieceDto(int Item, string Name, int Level, StatDto Stats, StatDto Cap, MeldDto[] Melds);
+/// <summary>一套配装，12 格按 <see cref="MeldPlan.Choices.Places"/> 排。配不出来时 <see cref="Pieces"/> 是空的，<see cref="Most"/> 是每项单独镶到头最多多少</summary>
+public sealed record MeldSet(StatDto Stats, double Count, MeldPieceDto[] Pieces, StatDto? Most = null);
+
 public sealed record Failure(string Error);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Setup)), JsonSerializable(typeof(CraftInfo)), JsonSerializable(typeof(Look)), JsonSerializable(typeof(StateDto)), JsonSerializable(typeof(Move)), JsonSerializable(typeof(Branch[])),
- JsonSerializable(typeof(MacroReply)), JsonSerializable(typeof(MacroNews)), JsonSerializable(typeof(Trial)), JsonSerializable(typeof(HqPlan)), JsonSerializable(typeof(StatDto)), JsonSerializable(typeof(NeedReply)), JsonSerializable(typeof(NeedNews)), JsonSerializable(typeof(Failure)), JsonSerializable(typeof(Knob[])), JsonSerializable(typeof(CraftAction[])), JsonSerializable(typeof(StateDto[]))]
+ JsonSerializable(typeof(MacroReply)), JsonSerializable(typeof(MacroNews)), JsonSerializable(typeof(Trial)), JsonSerializable(typeof(HqPlan)), JsonSerializable(typeof(StatDto)), JsonSerializable(typeof(NeedReply)), JsonSerializable(typeof(StatDto[])), JsonSerializable(typeof(PutDto[])), JsonSerializable(typeof(int[])), JsonSerializable(typeof(MeldSet[])), JsonSerializable(typeof(WearDto[])), JsonSerializable(typeof(MacroRange)), JsonSerializable(typeof(NeedNews)), JsonSerializable(typeof(Failure)), JsonSerializable(typeof(Knob[])), JsonSerializable(typeof(CraftAction[])), JsonSerializable(typeof(StateDto[]))]
 public sealed partial class Wire : JsonSerializerContext;

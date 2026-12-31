@@ -48,6 +48,22 @@ export interface HqPlan { quality: number; full: number; items: { item: number; 
 export interface Stat { craftsmanship: number; control: number; cp: number }
 /** 先看现在够不够，再分别看加哪一项、换什么食药 */
 export type NeedPart = 'Now' | 'All' | 'Craftsmanship' | 'Control' | 'CP' | 'Food';
-export interface NeedReply { from?: Stat; to?: Stat; enough: boolean; rate: number; games: number; foods: { food: string; potion: string; total: Stat; enough: boolean; rate: number; games: number }[] }
+export interface NeedReply { from?: Stat; to?: Stat; enough: boolean; rate: number; games: number; foods: { food: string; potion: string; total: Stat; enough: boolean; rate: number; games: number }[]; /** 查过镶不镶得出 */ checked: boolean; /** 再往上镶不出来 */ capped: boolean; /** 光靠制作装不够，还要这件工具 */ tool?: string }
+/** 开工门槛相同的一批配方；kinds 按难度、品质、耐久分，每种挑一个当例子 */
+/** 宏能用的属性范围，不吃食药；most 是 0 表示没碰到上限；same 是规格一样的配方数，含自己 */
+export interface MacroRange { craftsmanship: number; most: number; control: number; cp: number; same: number }
+export interface Meld { item: number; name: string; stat: 'craft' | 'control' | 'cp'; grade: number; value: number; chance: number }
+/** 能穿的一件，level 是装备等级 */
+export interface Wear { item: number; name: string; slot: number; level: number; itemLevel: number; sockets: number; overmeld: boolean; nq: boolean; stats: Stat; cap: Stat }
+/** 指定穿哪件：0 是自动选，-1 是自己填的数值 */
+export interface Put { item: number; stats?: Stat; cap?: Stat; itemLevel?: number; sockets?: number; overmeld?: boolean; nq?: boolean }
+export interface MeldPiece { item: number; name: string; level: number; stats: Stat; cap: Stat; melds: Meld[] }
+/** 一套配装，12 格依次是主手、副手、头、身、手、腿、脚、耳、颈、腕、两个戒指；配不出来时 pieces 是空的，most 是每项单独镶到头最多多少 */
+export interface MeldSet { stats: Stat; count: number; pieces: MeldPiece[]; most?: Stat }
+/** 配装攻略，由 tools/guide 提前算好。meal：0 不吃、1 食物 NQ、2 食物 HQ、3 食物加药；most 是这条宏能用到的作业精度 */
+export interface GuideUse { kind: 'material' | 'quick' | 'gear' | 'cheap' | 'collect'; title: string; recipe: number; example: string; count: number; meal: number; start: number; pads: { slots: string; items: [number, number][] }[]; actions: string[]; quality: number; most: number; /** 实时求解少垫一些也行 */ live?: { start: number; rate: number; saves: number } | null }
+export interface GuideTier extends Stat { name: string; note: string; uses: GuideUse[] }
+export interface GuideBatch { level: number; craftsmanship: number; control: number; gear: number; example: string; tiers: GuideTier[] }
+export interface Guide { food: string; potion: string; batches: GuideBatch[] }
 export interface NeedNews { trying: Stat; sure: boolean; games: number; reached: number; all: number }
 export interface Trial { runs: number; reached: number; made: number; broken: number; stuck: number; quality: number; worst: number; hqPercent: number; steps: number; seconds: number; spread: number[] }

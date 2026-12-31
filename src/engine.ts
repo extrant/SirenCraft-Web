@@ -1,12 +1,12 @@
 import { signal } from '@preact/signals';
-import type { Branch, HqPlan, Info, Knob, Look, MacroNews, MacroReply, Move, NeedNews, NeedPart, NeedReply, Setup, Stat, State, Trial } from './types';
+import type { Branch, HqPlan, Info, Knob, Look, MacroNews, MacroRange, MacroReply, MeldSet, Wear, Move, NeedNews, NeedPart, NeedReply, Put, Setup, Stat, State, Trial } from './types';
 
 declare const __ENGINE__: string;
 /** 0～1 的下载进度；1 表示可以用了 */
 export const loading = signal(0);
 export const failed = signal('');
 
-const files = ['rlvl.tsv', 'level_adjust.tsv', 'recipes.tsv', 'items.tsv', 'missions.tsv', 'consumables.tsv', 'gear.tsv', 'materia.tsv', 'actions.tsv', 'action_ids.tsv', 'action_icons.tsv', 'suite.tsv', 'condition_odds.tsv', 'expert.net'];
+const files = ['rlvl.tsv', 'level_adjust.tsv', 'recipes.tsv', 'items.tsv', 'missions.tsv', 'consumables.tsv', 'gear.tsv', 'nq.tsv', 'materia_level.tsv', 'materia.tsv', 'actions.tsv', 'action_ids.tsv', 'action_icons.tsv', 'suite.tsv', 'condition_odds.tsv', 'expert.net'];
 let data: Promise<Record<string, ArrayBuffer>> | undefined;
 /** 数据只下载一次，两个 Worker 和配方搜索共用 */
 export const load = () => data ??= (async () => {
@@ -80,6 +80,11 @@ export const stopSlow = () => slow.stop();
 
 /** 有哪些求解参数可以调 */
 export const knobs = (): Promise<Knob[]> => quick.call('Knobs', []);
+/** 这条宏在多大的属性范围里照样能用；做不完时是空的 */
+export const range = (s: Setup, actions: string[], guard: boolean, food: string, potion: string): Promise<MacroRange | null> => quick.call('Range', [s, actions, guard, food, potion]);
+/** 三项都够到每条线的最省配装；banned 是不想用的魔晶石 */
+export const wear = (job: number): Promise<Wear[]> => quick.call('Wear', [job]);
+export const melds = (job: number, level: number, lines: Stat[], banned: number[], worn: Put[]): Promise<MeldSet[]> => slow.call('Melds', [job, level, lines.map(({ craftsmanship, control, cp }) => ({ craftsmanship, control, cp })), banned, worn]);
 export const describe = (s: Setup): Promise<Info> => quick.call('Describe', [s]);
 export const look = (s: Setup, st: State): Promise<Look> => quick.call('Look', [s, st]);
 export const branches = (s: Setup, st: State, a: string): Promise<Branch[]> => quick.call('Branches', [s, st, a]);

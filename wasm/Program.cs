@@ -50,6 +50,11 @@ public static partial class Bridge
     [JSExport] internal static string Hq(string setup, int need) => Safe(e => JsonSerializer.Serialize(e.Hq(Setup(setup), need), Wire.Default.HqPlan));
     [JSExport] internal static string Need(string setup, double want, string part, string panel, string food, string potion, [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> progress)
         => Safe(e => JsonSerializer.Serialize(e.Need(Setup(setup), want, part, JsonSerializer.Deserialize(panel, Wire.Default.StatDto) ?? throw new ArgumentException("内容为空"), food, potion, p => progress(JsonSerializer.Serialize(p, Wire.Default.NeedNews))), Wire.Default.NeedReply));
+    [JSExport] internal static string Range(string setup, string macro, bool guard, string food, string potion)
+        => Safe(e => e.Range(Setup(setup), Actions(macro) ?? [], guard, food, potion) is { } x ? JsonSerializer.Serialize(x, Wire.Default.MacroRange) : "null");
+    [JSExport] internal static string Wear(int job) => Safe(e => JsonSerializer.Serialize(e.Wear(job), Wire.Default.WearDtoArray));
+    [JSExport] internal static string Melds(int job, int level, string lines, string banned, string worn)
+        => Safe(e => JsonSerializer.Serialize(e.Melds(job, level, JsonSerializer.Deserialize(lines, Wire.Default.StatDtoArray)!, JsonSerializer.Deserialize(banned, Wire.Default.Int32Array)!, JsonSerializer.Deserialize(worn, Wire.Default.PutDtoArray)!), Wire.Default.MeldSetArray));
     [JSExport] internal static string Try(string setup, string macro, string state, int runs, int seed)
         => Safe(e => JsonSerializer.Serialize(e.Try(Setup(setup), Actions(macro), state.Length == 0 ? null : State(state), runs, seed), Wire.Default.Trial));
 }

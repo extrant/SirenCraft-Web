@@ -6,6 +6,7 @@ import { effect } from '@preact/signals';
 import { render } from 'preact';
 import { read } from './data';
 import { boot, failed, loading } from './engine';
+import { GearPage } from './gear';
 import { live, LivePage, onReview, openLink } from './live';
 import { MacroPage } from './macro';
 import { NewsBar, NewsButton, NewsDialog } from './news';
@@ -17,7 +18,7 @@ import { Choice } from './ui';
 
 const tabs: [S.Mode, string, string][] = [
   ['live', '实时求解', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v5l3 2'], ['macro', '算宏', 'M5 6h14M5 12h14M5 18h9'],
-  ['practice', '操练台', 'M4 20l9-9M11 5l8 8M14 3l7 7-3 3-7-7z'], ['review', '复盘', 'M4 4v16h16M8 14l3-4 3 3 5-7'],
+  ['practice', '操练台', 'M4 20l9-9M11 5l8 8M14 3l7 7-3 3-7-7z'], ['review', '复盘', 'M4 4v16h16M8 14l3-4 3 3 5-7'], ['gear', '配装', 'M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.500-7-4.500-7-9V7zM9 12l2 2 4-4'],
 ];
 const go = (m: S.Mode) => { S.configuring.value = false; S.mode.value = m; window.scrollTo(0, 0); };
 
@@ -42,7 +43,7 @@ function App() {
         <main id="work" tabIndex={-1}>
           <NewsBar />
           {loading.value < 1 && <p class="boot" role="status">正在准备求解引擎<progress max="1" value={loading.value} /></p>}
-          <div key={view} class="view">{view === 'setup' ? <SetupPage /> : view === 'macro' ? <MacroPage /> : view === 'live' ? <LivePage /> : view === 'practice' ? <PracticePage /> : <ReviewPage />}</div>
+          <div key={view} class="view">{view === 'setup' ? <SetupPage /> : view === 'macro' ? <MacroPage /> : view === 'live' ? <LivePage /> : view === 'practice' ? <PracticePage /> : view === 'gear' ? <GearPage /> : <ReviewPage />}</div>
           <footer>全部在你的浏览器里计算，配置只存在这台设备上。游戏图标和数据 © SQUARE ENIX。<NewsButton plain /><a href="./licenses.txt">第三方许可</a><a href="https://github.com/extrant/SirenCraft">GitHub</a></footer>
         </main>
       </div>}

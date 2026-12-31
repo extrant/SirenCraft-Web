@@ -3,7 +3,7 @@ import { load } from './engine';
 
 export interface Recipe {
   id: number; name: string; job: number; rlvl: number; level: number; stars: number; expert: boolean; specialistOnly: boolean; collectable: boolean; canHq: boolean;
-  requiredQuality: number; materialFactor: number; mission: boolean; missionAction: number; missionCharges: number; patch: number; status: boolean; percentTiers: boolean; worth: [number, number];
+  requiredCraftsmanship: number; requiredControl: number; requiredQuality: number; materialFactor: number; mission: boolean; missionAction: number; missionCharges: number; patch: number; status: boolean; percentTiers: boolean; worth: [number, number];
 }
 export interface Level { level: number; stars: number; progressDiv: number; qualityDiv: number; progressMod: number; qualityMod: number; conditions: number }
 export interface Food { key: string; name: string; hq: boolean; potion: boolean; ilvl: number; craft: [number, number]; control: [number, number]; cp: [number, number] }
@@ -36,7 +36,7 @@ export async function read() {
     const rl = r.n('rlvl');
     return [r.n('id'), {
       id: r.n('id'), name: r.s('name'), job: r.n('job'), rlvl: rl, level: lv[rl].level, stars: lv[rl].stars, expert: r.b('expert'), specialistOnly: r.b('specialist_only'), collectable: r.b('collectable'), canHq: r.b('can_hq'),
-      requiredQuality: r.n('required_quality'), materialFactor: r.n('material_factor'), mission: r.n('mission') > 0, missionAction: r.n('mission_action'), missionCharges: r.n('mission_charges'), patch: r.n('patch'), status: r.n('required_status') > 0, percentTiers: r.b('tiers_are_percent'), worth: [r.n('tier2_worth'), r.n('tier1_worth')],
+      requiredCraftsmanship: r.n('required_craftsmanship'), requiredControl: r.n('required_control'), requiredQuality: r.n('required_quality'), materialFactor: r.n('material_factor'), mission: r.n('mission') > 0, missionAction: r.n('mission_action'), missionCharges: r.n('mission_charges'), patch: r.n('patch'), status: r.n('required_status') > 0, percentTiers: r.b('tiers_are_percent'), worth: [r.n('tier2_worth'), r.n('tier1_worth')],
     }];
   }));
   itemNames.value = new Map([...table(d['items.tsv'])].map(r => [r.n('id'), r.s('name')]));

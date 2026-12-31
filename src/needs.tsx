@@ -78,10 +78,12 @@ function Found({ part, r }: { part: NeedPart; r: NeedReply }) {
       <button class="btn small" onClick={() => { S.food.value = f.food; S.potion.value = f.potion; }}>换上</button></li>)}</ul>;
   }
   const a = r.from!, b = r.to!;
-  if (!r.enough) return <span class="note">不够。加到 {part === 'All' ? stats(b) : part === 'Craftsmanship' ? b.craftsmanship : part === 'Control' ? b.control : b.cp}，达标也只有 {pct(r.rate)}</span>;
-  if (part === 'All') return <span><b>{stats(b)}</b><small>每项高 {pct(b.control / a.control - 1, 1)}，{hit(r)}</small></span>;
+  const more = r.tool && <small>要配上{r.tool}这类工具，光靠制作装镶不到</small>;
+  if (!r.enough && !r.games) return <span class="note">{r.capped ? '其他两项不降的话，这项已经镶到头了，再多镶不出来。' : '加不了。'}</span>;
+  if (!r.enough) return <span class="note">不够。{r.capped ? '最多镶到' : '加到'} {part === 'All' ? stats(b) : part === 'Craftsmanship' ? b.craftsmanship : part === 'Control' ? b.control : b.cp}，达标也只有 {pct(r.rate)}{more}</span>;
+  if (part === 'All') return <span><b>{stats(b)}</b><small>每项高 {pct(b.control / a.control - 1, 1)}，{hit(r)}</small>{more}</span>;
   const [x, y] = part === 'Craftsmanship' ? [a.craftsmanship, b.craftsmanship] : part === 'Control' ? [a.control, b.control] : [a.cp, b.cp];
-  return <span><b>{y}</b><small>还差 {y - x}，{hit(r)}</small></span>;
+  return <span><b>{y}</b><small>还差 {y - x}，{hit(r)}</small>{more}</span>;
 }
 const foodText2 = (k: string) => { const f = foods.value.get(k); return f ? `${f.name}：${foodText(f)}` : ''; };
 
@@ -102,6 +104,6 @@ export function Needs() {
     {w && !now && <p class="note">{w.stopped ? '现在够不够还没确认' : '先看现在够不够'}{w.news.Now && `：${w.news.Now.games} 局达标 ${pct(w.news.Now.reached / w.news.Now.games)}`}</p>}
     {now && <p class={cx('note', now.enough ? 'good' : 'warn')} role="status">{low ? `先要能开工：${stats(now.from!)}。到了这个数，` : '现在'}{i && i.goal > 0 ? '达标' : '做成'}率 {pct(now.rate)}（{now.games} 局）{now.enough ? '，已经够了。' : w!.want - now.rate <= 0.02 ? `，刚好卡在 ${pct(w!.want)} 上下。` : `，不到 ${pct(w!.want)}。`}</p>}
     {w && !now?.enough && <><dl class="need-list">{parts.map(([k, name]) => <div key={k} class={cx(w!.done[k] && (k === 'Food' ? w!.done[k]!.foods.some(f => f.enough) : w!.done[k]!.enough) && 'ok')}><dt>{name}</dt><dd>{w!.done[k] ? <Found part={k} r={w!.done[k]!} /> : w!.stopped ? <Halted w={w!} part={k} /> : <Trying n={w!.news[k]} />}</dd></div>)}</dl>
-      <p class="note">依次是作业精度、加工精度、制作力，都是吃完食药之后的数。单加一项最多试到高 15%，三项一起试到高 30%。看得出够或不够就不再多打，所以局数有多有少。数字略偏保守，差一两个点属于运气。</p></>}
+      <p class="note">依次是作业精度、加工精度、制作力，都是吃完食药之后的数。{parts.some(([k]) => w!.done[k]?.checked) ? '只试装备真能镶出来的数：满级的装备随便换、随便禁断，其他项不降。' : '单加一项最多试到高 15%，三项一起试到高 30%，没查装备镶不镶得出。'}看得出够或不够就不再多打，所以局数有多有少。数字略偏保守，差一两个点属于运气。</p></>}
   </section>;
 }

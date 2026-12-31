@@ -1,11 +1,11 @@
 import { effect, signal, useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { Cancelled, Crashed, hq, macro, play, shorter, stopSlow, worst } from './engine';
+import { Cancelled, Crashed, hq, macro, play, range, shorter, stopSlow, worst } from './engine';
 import { hqPercent, itemNames } from './data';
 import { fromText, macroDefaults, secondsOf, toMacros } from './macrotext';
 import { nameOf, skill } from './skills';
 import * as S from './store';
-import type { HqPlan, Info, MacroNews, MacroReply, Setup, State } from './types';
+import type { HqPlan, Info, MacroNews, MacroRange, MacroReply, Setup, State } from './types';
 import { buffsOf, copy, cx, Gauges, hasTiers, Icon, Roll, Switch, tierName, tierText } from './ui';
 
 interface Result { key: string; info: Info; actions: string[]; states: State[]; worst: number; own: boolean; reached: boolean; guard: boolean; /** 按满品质算的 */ full: boolean;
@@ -103,6 +103,23 @@ effect(() => {
   const need = setup.initialQuality + r.info.goal - (r.guard ? r.worst : end.quality);
   hq(setup, need).then(plan => { if (result.peek() === r) short.value = { of: r, need, plan }; }, () => { /* 提示而已，算不出就不显示 */ });
 });
+/** 换一身差不多的装备，这条宏还能不能用 */
+const reach = signal<{ of: Result; range: MacroRange } | null>(null);
+effect(() => {
+  const r = result.value, busy = search.value;
+  if (reach.peek()?.of === r) return;
+  reach.value = null;
+  if (!r || busy || r.key !== (S.ready.peek() && keyOf(S.ready.peek()!)) || r.states.at(-1)!.progress < r.info.maxProgress) return;
+  range({ ...JSON.parse(r.key)[0] }, r.actions, r.guard, S.food.peek(), S.potion.peek()).then(x => { if (x && result.peek() === r) reach.value = { of: r, range: x }; }, () => { /* 提示而已，算不出就不显示 */ });
+});
+function Reach({ r }: { r: Result }) {
+  const x = reach.value;
+  if (x?.of !== r) return null;
+  const a = x.range, line = (k: string, v: string) => <div><dt>{k}</dt><dd>{v}</dd></div>;
+  return <section class="panel"><h2>什么属性都能用这条宏<small>不吃食药的面板，食药和初期品质要一样</small></h2>
+    <dl class="reach">{line('作业精度', a.most ? `${a.craftsmanship} 到 ${a.most}` : `${a.craftsmanship} 以上`)}{line('加工精度', `${a.control} 以上`)}{line('制作力', `${a.cp} 以上`)}</dl>
+    <p class="note">{a.most ? '作业精度再高，会在加完品质之前就搓完。' : ''}在这个范围里都做得完，品质{r.reached ? '也达标' : '不会更低'}。{a.same > 1 && `难度、品质、耐久都一样的配方有 ${a.same} 个，可以共用。`}想让低一点的属性也能用，就填低的那套再算。</p></section>;
+}
 /** 填好初期品质，等配方数值跟着更新了再重新算 */
 let refill = 0;
 effect(() => { const s = S.ready.value; if (refill && s?.initialQuality === refill) { refill = 0; queueMicrotask(solve); } });
@@ -232,6 +249,7 @@ export function MacroPage() {
       <section class="panel"><h2>{r.info.maxQuality ? '品质走势' : '进展走势'}<small>虚线是{r.info.maxQuality ? '满品质' : '进展满'}，点一步看用完之后的状态</small></h2>
         <Bars r={r} parts={parts} at={seen} pick={i => { at.value = at.value === i ? null : i; }} />
         <div class="finish"><h2>{seen === null ? '做完时' : `用完第 ${seen + 1} 步 ${nameOf(r.actions[seen])}`}<small>{buffs.length ? buffs.map(([n, v]) => v ? `${n} ${v}` : n).join('　') : '没有增益'}</small></h2><Gauges st={st} info={r.info} /></div></section>
+      <Reach r={r} />
       <section class="panel macros"><div class="orders">{parts.map((p, k) => <Order key={k} p={p} k={k} all={parts.length} />)}</div>
         <section class="macro-options"><h2>宏的写法</h2>
           <Switch id="m-lock" label="开头加 /mlock" note="别的宏打断不了它" on={o.lock} onChange={lock => set({ lock })} />

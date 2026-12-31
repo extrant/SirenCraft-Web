@@ -7,7 +7,14 @@ rmSync('public/engine', { recursive: true, force: true });
 mkdirSync('public/data', { recursive: true });
 for (const f of ['rlvl.tsv', 'level_adjust.tsv', 'recipes.tsv', 'items.tsv', 'consumables.tsv', 'action_ids.tsv', 'action_icons.tsv', 'actions.tsv', 'condition_odds.tsv', 'version.json']) cpSync('engine/data/' + f, 'public/data/' + f);
 // 网页用不到的表只留表头，引擎照样能读
-for (const f of ['gear.tsv', 'materia.tsv', 'suite.tsv', 'missions.tsv']) writeFileSync('public/data/' + f, readFileSync('engine/data/' + f, 'utf8').split('\n')[0] + '\n');
+for (const f of ['suite.tsv', 'missions.tsv']) writeFileSync('public/data/' + f, readFileSync('engine/data/' + f, 'utf8').split('\n')[0] + '\n');
+// 太低级的装备没人禁断，不带
+cpSync('engine/data/materia.tsv', 'public/data/materia.tsv');
+const [head, ...gear] = readFileSync('engine/data/gear.tsv', 'utf8').trimEnd().split('\n'), at = head.trimEnd().split('\t').indexOf('level'), level = l => +l.split('\t')[at];
+writeFileSync('public/data/gear.tsv', [head, ...gear.filter(l => level(l) >= 50)].join('\n') + '\n');
+for (const f of ['nq.tsv', 'materia_level.tsv']) cpSync('tools/' + f, 'public/data/' + f);
+// 配装攻略是提前算好的，出新配方、新装备后用 tools/guide 重算
+cpSync('tools/guide/guide.json', 'public/data/guide.json');
 cpSync('engine/data/solver/expert.net', 'public/data/expert.net');
 // 文件夹按内容命名：更新后浏览器里还缓存着旧引擎的人，不会新旧混着用
 const hash = createHash('sha256');
