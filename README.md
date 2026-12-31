@@ -22,6 +22,8 @@ npm run engine
 npm run dev
 ```
 
+游戏更新后，等引擎仓库更新完，跑一次 `npm run update`：装备、魔晶石、技能表、图标和配装攻略都会跟上，跑完列出变化。要装 Python 和 Pillow。
+
 ## 许可
 
 代码以 MIT 许可发布。游戏图标和数据 © SQUARE ENIX，字体等第三方内容见 [public/licenses.txt](public/licenses.txt)。

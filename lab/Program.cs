@@ -98,6 +98,6 @@ else if (args[0] == "ban")
 else if (args[0] == "levels")
 {
     // 每个等级大致的属性：混搭、不镶嵌、不吃食药。各职业取平均，10 级以下没有装备数据
-    var rows = Enumerable.Range(1, 100).Select(l => { var x = Enumerable.Range(0, 8).Select(j => LevelGear.Mixed(data, j, l)).ToArray(); return $"[{x.Average(v => v.Craftsmanship):0},{x.Average(v => v.Control):0},{x.Average(v => v.CP):0}]"; });
+    var rows = Enumerable.Range(1, Resources.TopLevel).Select(l => { var x = Enumerable.Range(0, 8).Select(j => LevelGear.Mixed(data, j, l)).ToArray(); return $"[{x.Average(v => v.Craftsmanship):0},{x.Average(v => v.Control):0},{x.Average(v => v.CP):0}]"; });
     File.WriteAllText(args[2], "[" + string.Join(",", rows) + "]");
 }

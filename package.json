@@ -6,6 +6,7 @@
   "scripts": {
     "engine": "node tools/engine.mjs",
     "assets": "node tools/assets.mjs",
+    "update": "node tools/update.mjs",
     "dev": "npm run assets && vite",
     "build": "npm run assets && tsc --noEmit && vite build",
     "preview": "vite preview",

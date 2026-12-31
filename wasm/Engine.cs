@@ -30,7 +30,7 @@ public sealed class Engine(GameData data, ValueNet net, string directory)
 
     private Job Make(Setup q)
     {
-        if (q.Level is < 1 or > 100) throw new ArgumentException("等级应在 1 到 100 之间");
+        if (q.Level < 1 || q.Level > Resources.TopLevel) throw new ArgumentException($"等级应在 1 到 {Resources.TopLevel} 之间");
         if (q.Craftsmanship < 1 || q.Control < 1 || q.Cp < 1) throw new ArgumentException("作业精度、加工精度和制作力都要填");
         if (q.Cp > 2000 || q.Craftsmanship > 20000 || q.Control > 20000) throw new ArgumentException("人物属性太大，检查一下有没有多打一位");
         var crafter = Crafter.FromTotal(new(q.Craftsmanship, q.Control, q.Cp), q.Level, q.Specialist, q.Manipulation, q.EnhancedGood);

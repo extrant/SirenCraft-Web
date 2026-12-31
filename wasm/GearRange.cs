@@ -24,19 +24,21 @@ public sealed class GearRange
     /// <summary>某个等级穿得上的制作装里最高的品级</summary>
     public static int CraftedLevel(GameData data, int job, int level) => data.Gear.Values.Where(g => g.Overmeld && g.Level <= level && (g.Jobs >> job & 1) == 1).Select(g => g.ItemLevel).DefaultIfEmpty(0).Max();
 
-    public static IEnumerable<GearItem> Wearable(GameData data, int job) { var top = TopLevel(data); return data.Gear.Values.Where(g => g.Level == top && (g.Jobs >> job & 1) == 1); }
+    /// <param name="level">几级的装备，0 是最高的</param>
+    public static IEnumerable<GearItem> Wearable(GameData data, int job, int level = 0) { var top = level == 0 ? TopLevel(data) : level; return data.Gear.Values.Where(g => g.Level == top && (g.Jobs >> job & 1) == 1); }
 
     /// <param name="itemLevel">只用不高于这个品级的装备</param>
-    public static GearRange Of(GameData data, int job, int itemLevel)
+    /// <param name="level">几级的装备，0 是最高的</param>
+    /// <param name="materiaLevels">魔晶石的品级，装备品级不低于它才镶得上；没有就不管</param>
+    public static GearRange Of(GameData data, int job, int itemLevel, int level = 0, IReadOnlyDictionary<int, int>? materiaLevels = null)
     {
         // 高级的魔晶石不会比低级的差，溢出的又会截掉，所以每项只看最好的。6 级以上双数的只能镶在保底孔和它后面的第一个孔
-        Stats[] Best(Func<Materia, bool> fits) => [.. data.Materia.Where(fits).GroupBy(m => m.Stat).Select(g => g.MaxBy(m => m.Value)!).Select(m => m.Stat switch { "craft" => new Stats(m.Value, 0, 0), "control" => new(0, m.Value, 0), _ => new(0, 0, m.Value) })];
-        Stats[] any = Best(_ => true), deep = Best(m => m.Grade < 6 || m.Grade % 2 == 1);
+        Stats[] Best(GearItem g, bool first) => [.. data.Materia.Where(m => (first || m.Grade < 6 || m.Grade % 2 == 1) && (materiaLevels?.GetValueOrDefault(m.Item) ?? 0) <= g.ItemLevel).GroupBy(m => m.Stat).Select(g => g.MaxBy(m => m.Value)!).Select(m => m.Stat switch { "craft" => new Stats(m.Value, 0, 0), "control" => new(0, m.Value, 0), _ => new(0, 0, m.Value) })];
 
         var (craft, cp, best) = (0, GearSet.BaseCP, new int[1, 1]);
-        foreach (var slot in Wearable(data, job).Where(g => g.ItemLevel <= itemLevel).GroupBy(g => g.Slot == 13 ? 1 : g.Slot))
+        foreach (var slot in Wearable(data, job, level).Where(g => g.ItemLevel <= itemLevel).GroupBy(g => g.Slot == 13 ? 1 : g.Slot))
         {
-            var ways = Undominated(slot.SelectMany(g => Ways(g, any, deep)));
+            var ways = Undominated(slot.SelectMany(g => Ways(g, Best(g, true), Best(g, false))));
             int lowCraft = ways.Min(w => w.Craftsmanship), lowCp = ways.Min(w => w.CP), moreCraft = ways.Max(w => w.Craftsmanship) - lowCraft, moreCp = ways.Max(w => w.CP) - lowCp;
             for (var n = slot.Key == 12 ? 2 : 1; n > 0; n--)
             {

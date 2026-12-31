@@ -1,6 +1,6 @@
 import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import { foods, foodText, knownOdds, levels, recipeLevels, search, type Recipe } from './data';
+import { foods, foodText, knownOdds, levels, recipeLevels, search, topLevel, type Recipe } from './data';
 import { conditions, groups, jobs, skills } from './skills';
 import { Needs } from './needs';
 import { Knobs } from './knobs';
@@ -67,7 +67,7 @@ function CustomForm() {
   return <div class="custom">
     <div class="row2">
       <label class="field" for="c-job"><span>职业</span><select id="c-job" value={S.customJob.value} onChange={e => { S.customJob.value = +e.currentTarget.value; }}>{jobs.map((j, i) => <option key={j} value={i}>{j}</option>)}</select></label>
-      <Num id="c-level" label="配方等级" value={c.level} min={1} max={100} onChange={level => { const l = recipeLevels.value.filter(x => x.level === level).at(-1); set({ level, ...(l && { progressDiv: l.progressDiv, qualityDiv: l.qualityDiv, progressMod: l.progressMod, qualityMod: l.qualityMod }) }); }} />
+      <Num id="c-level" label="配方等级" value={c.level} min={1} max={topLevel.value} onChange={level => { const l = recipeLevels.value.filter(x => x.level === level).at(-1); set({ level, ...(l && { progressDiv: l.progressDiv, qualityDiv: l.qualityDiv, progressMod: l.progressMod, qualityMod: l.qualityMod }) }); }} />
     </div>
     <div class="row3"><Num id="c-dif" label="难度" value={c.difficulty} min={1} onChange={difficulty => set({ difficulty })} /><Num id="c-q" label="品质" value={c.quality} onChange={quality => set({ quality })} /><Num id="c-dur" label="耐久" value={c.durability} min={5} max={200} onChange={durability => set({ durability })} /></div>
     <div class="row3"><Num id="c-req" label="必要品质" value={c.requiredQuality} onChange={requiredQuality => set({ requiredQuality })} /><Num id="c-steady" label="宇宙稳手" value={c.steadyHand} max={5} onChange={steadyHand => set({ steadyHand })} /><Num id="c-miracle" label="奇迹之材" value={c.materialMiracle} max={3} onChange={materialMiracle => set({ materialMiracle })} /></div>
@@ -93,8 +93,8 @@ function Character() {
     <p class="note">填不吃食药时面板上的数，可以写算式，比如 649+15。</p>
     <div class="row2">{select('food', '食物', S.food, false)}{select('potion', '药品', S.potion, true)}</div>
     {eaten && <p class="total">吃完是 <b>{t.craftsmanship}</b> / <b>{t.control}</b> / <b>{t.cp}</b></p>}
-    <div class="level"><label for="level">等级</label><input id="level" type="range" min="1" max="100" value={p.level} onInput={e => S.setPanel({ level: +e.currentTarget.value })} /><output for="level">{p.level}</output></div>
-    {lv && p.level < 100 && <button class="btn small" onClick={() => S.setPanel({ craftsmanship: lv[0], control: lv[1], cp: lv[2], specialist: false })}>按 {p.level} 级普通装备填：{lv.join(' / ')}</button>}
+    <div class="level"><label for="level">等级</label><input id="level" type="range" min="1" max={topLevel.value} value={p.level} onInput={e => S.setPanel({ level: +e.currentTarget.value })} /><output for="level">{p.level}</output></div>
+    {lv && p.level < topLevel.value && <button class="btn small" onClick={() => S.setPanel({ craftsmanship: lv[0], control: lv[1], cp: lv[2], specialist: false })}>按 {p.level} 级普通装备填：{lv.join(' / ')}</button>}
     <Switch id="specialist" label="专家" note={p.specialist ? '上面填的数已经含专家的 20 / 20 / 15，不会再另加' : '打开后，上面的数会加上 20 / 20 / 15'} on={p.specialist} onChange={specialist} />
     <Switch id="manipulation" label="学会了掌握" on={p.manipulation} onChange={manipulation => S.setPanel({ manipulation })} />
     <Switch id="enhanced" label="主手让高品质变成 1.75 倍" on={p.enhancedGood} onChange={enhancedGood => S.setPanel({ enhancedGood })} />
@@ -105,7 +105,7 @@ function Character() {
 
 function SkillFilter() {
   const p = S.panel.value, off = new Set(S.banned.value);
-  const why = (s: typeof skills[number]) => s.kind === 'mission' ? '' : p.level < s.level ? `${s.level} 级才学会` : s.kind === 'specialist' && !p.specialist ? '专家才能用' : s.id === 'Manipulation' && !p.manipulation ? '没学' : '';
+  const why = (s: typeof skills[number]) => s.gone ? '这个版本没有' : s.kind === 'mission' ? '' : p.level < s.level ? `${s.level} 级才学会` : s.kind === 'specialist' && !p.specialist ? '专家才能用' : s.id === 'Manipulation' && !p.manipulation ? '没学' : '';
   const toggle = (id: string) => { S.banned.value = off.has(id) ? S.banned.value.filter(x => x !== id) : [...S.banned.value, id]; };
   return <section class="panel wide"><h2>可以用的技能<small>{off.size ? `不用 ${off.size} 个` : '不想用的取消勾选'}</small></h2>
     <div class="filter">{groups.flatMap(g => skills.filter(s => s.group === g && s.id !== 'BasicSynthesis')).map(s => {

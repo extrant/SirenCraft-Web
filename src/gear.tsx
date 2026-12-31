@@ -1,5 +1,5 @@
 import { effect, computed, signal } from '@preact/signals';
-import { foods, recipes } from './data';
+import { foods, recipes, topLevel } from './data';
 import { Cancelled, loading, melds, need, stopNeeds, wear } from './engine';
 import { macroDefaults, secondsOf, toMacros } from './macrotext';
 import { jobs } from './skills';
@@ -35,7 +35,9 @@ const levels = computed(() => {
   // 按当前配方配时，穿不上的不列
   return single.value && can.length ? can : all;
 });
-const wearing = computed(() => levels.value.includes(gearLevel.value) ? gearLevel.value : levels.value[0] ?? 0);
+/** 没选过就穿最高的；做攻略里那几批，穿攻略按的那一级 */
+const usual = computed(() => { const w = single.value ? 0 : guide.value?.wear ?? 0; return levels.value.includes(w) ? w : levels.value[0] ?? 0; });
+const wearing = computed(() => levels.value.includes(gearLevel.value) ? gearLevel.value : usual.value);
 
 /** 按当前配方反推出来的要求。key 变了就是旧的 */
 interface Aim { key: string; busy: boolean; line?: Stat; rate?: number; trying?: Stat; error?: string }
@@ -181,9 +183,10 @@ export function GearPage() {
   return <div class="page">
     <section class="panel hero gear-top"><h1>配装</h1>
       <div class="gear-line">{g && <><span class="note">要做</span><Choice name="gear-line" label="要做什么" value={String(single.value ? -1 : b!.level)} options={[...g.batches.map(x => [String(x.level), `${x.level} 装备`] as [string, string]), ['-1', '当前配方']]} onChange={v => { line.value = +v; at.value = 1; }} /></>}
-        {levels.value.length > 0 && <label class="inline" for="gear-level"><span class="note">身上穿</span><select id="gear-level" value={wearing.value} onChange={e => { gearLevel.value = +e.currentTarget.value === levels.value[0] ? 0 : +e.currentTarget.value; }}>{levels.value.map(l => <option key={l} value={l}>{l} 级装备</option>)}</select></label>}
+        {levels.value.length > 0 && <label class="inline" for="gear-level"><span class="note">身上穿</span><select id="gear-level" value={wearing.value} onChange={e => { gearLevel.value = +e.currentTarget.value === usual.value ? 0 : +e.currentTarget.value; }}>{levels.value.map(l => <option key={l} value={l}>{l} 级装备</option>)}</select></label>}
         {b && <span class="note">开工门槛 {b.craftsmanship} / {b.control}</span>}</div>
       {single.value && <div class="acts"><span>{S.title.value}，{S.panel.value.level} 级{jobs[S.job.value]}做，{food || '不吃食药'}{S.initialQuality.value > 0 && `，初期品质 ${S.initialQuality.value}`}</span><button class="btn" onClick={() => { S.configuring.value = true; }}>改配方和食药</button></div>}
+      {b && g?.wear && g.wear < topLevel.value && <p class="note">{topLevel.value} 级的配方现在都没有开工门槛，所以这里列的还是 {g.wear} 级的。要做新配方就选上面的“当前配方”。</p>}
       {error.value && <p class="note bad" role="alert">{error.value}</p>}
       {all.length > 0 && <h2>属性线<small>选一条，下面就按它挑装备、算镶法</small></h2>}
       {all.length > 0 && <div class={cx('tiers', busy.value && 'wait')} role="radiogroup" aria-label="属性线" aria-busy={busy.value}>{all.map((c, k) => { const s = c.line && sets.value[k]; return <label key={c.name} class={cx(k === i && 'on')}>

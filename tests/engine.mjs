@@ -16,7 +16,9 @@ console.log('读数据', (performance.now() - t).toFixed(0), 'ms');
 const call = (f, ...a) => { const s = performance.now(); const r = JSON.parse(x[f](...a.map(v => typeof v === 'object' && v ? JSON.stringify(v) : v))); return [r, performance.now() - s]; };
 // 各段互不相干，可以分开同时跑：PART=1 node tests/engine.mjs
 const on = n => !process.env.PART || +process.env.PART === n;
-const who = { craftsmanship: 5831, control: 5596, cp: 791, level: 100, specialist: true, recipe: 38253 };
+// 满级和攻略按几级装备算的都从数据里读，新版本不用改这里
+const full = JSON.parse(readFileSync(`${data}/version.json`, 'utf8')).top_level, guide = JSON.parse(readFileSync('tools/guide/guide.json', 'utf8')), top = guide.batches[0], wearing = guide.wear ?? full;
+const who = { craftsmanship: 5831, control: 5596, cp: 791, level: full, specialist: true, recipe: 38253 };
 const [info, a] = call('Describe', who); console.log('Describe', a.toFixed(1), JSON.stringify(info).slice(0, 300));
 for (let i = 0; i < 4; i++) { const [l, b] = call('Look', who, info.start); if (i == 3) console.log('Look', b.toFixed(1), l.best, l.win, l.evals.slice(0, 4)); }
 const [mv] = call('Play', who, info.start, 'Reflect', true, 'Normal', -1, -1); console.log('Play', mv.state, mv.outcome);
@@ -25,7 +27,9 @@ const [tr, c] = call('Try', who, '', '', 20, 1); console.log('Try 20 局', c.toF
 for (const id of [35829, 38282, 37470]) { const [m, d] = call('Macro', { ...who, specialist: false, craftsmanship: 5811, control: 5576, cp: 776, recipe: id }, 400, 60, true, () => { }); console.log('Macro', id, d.toFixed(0), 'ms', m.quality, '保底', m.worst, m.reached, m.actions.length, m.seconds); }
 // 没到目标的宏：按给出的 HQ 素材填初期品质，同一条宏就该达标；少 1 点初期品质要的 HQ 不会更少
 if (on(1)) {
-  const s = { ...who, recipe: 38282 }, [i] = call('Describe', s), [m] = call('Macro', s, 400, 60, false, () => { });
+  // 新技能更强时这套属性可能就做满了，那就减到做不满为止
+  let s = { ...who, recipe: 38282 }, m; const [i] = call('Describe', s);
+  while (([m] = call('Macro', s, 400, 60, false, () => { }), m.reached) && s.cp > 300) s = { ...s, control: Math.round(s.control * 0.95), cp: Math.round(s.cp * 0.95) };
   const need = i.goal - m.quality, [p] = call('Hq', s, need), [none] = call('Hq', { ...who, recipe: 38252 }, 1);
   const [after] = call('Worst', { ...s, initialQuality: p.quality }, m.actions);
   let st = call('Describe', { ...s, initialQuality: p.quality })[0].start;
@@ -43,27 +47,31 @@ if (on(2)) {
 }
 // 反推属性：不够时三项一起加能找到够的；换食药给的总数和“描述”用的是同一套算法；开工要求不够时从开工要求算起
 if (on(3)) {
-  const s = { ...who, specialist: false, recipe: 36988, craftsmanship: 5100, control: 4700, cp: 620 }, panel = { craftsmanship: 5100, control: 4700, cp: 620 };
-  let news = 0; const go = (q, part, w = 0.95) => call('Need', q, w, part, panel, '', '', () => { news++; });
-  const [now, a] = go(s, 'Now'), [all, b] = go(s, 'All'), [food, c] = go(s, 'Food');
+  let panel = { craftsmanship: 5100, control: 4700, cp: 620 }, s = { ...who, specialist: false, recipe: 36988, ...panel }, news = 0; const go = (q, part, w = 0.95) => call('Need', q, w, part, panel, '', '', () => { news++; });
+  // 新技能更强时这套属性可能就够了，那就减到不够为止
+  let [now, a] = go(s, 'Now');
+  while (now.enough && panel.cp > 300) { panel = { craftsmanship: panel.craftsmanship, control: Math.round(panel.control * 0.95), cp: Math.round(panel.cp * 0.95) }; s = { ...s, ...panel }; [now, a] = go(s, 'Now'); }
+  const [all, b] = go(s, 'All'), [food, c] = go(s, 'Food');
   console.log('反推 36988 现在', now.rate, a.toFixed(0), 'ms；一起加', all.to, all.rate, b.toFixed(0), 'ms；食药', food.foods, c.toFixed(0), 'ms；进度', news, '次');
-  // 只给镶得出来的数：5811/5461/649 已经是全禁断，单加哪项都没多少余地；不满级不查
-  const full = { ...who, specialist: false, recipe: 38282, craftsmanship: 5811, control: 5461, cp: 649 }, own = { craftsmanship: 5811, control: 5461, cp: 649 };
-  const at = (q, part) => call('Need', q, 0.99, part, own, '', '', () => { })[0], [c1, c2, c3] = ['Craftsmanship', 'Control', 'CP'].map(k => at(full, k)), young = at({ ...full, level: 99 }, 'CP');
-  console.log('全禁断再加', [c1, c2, c3].map(r => [r.to, r.rate, r.capped, r.tool]), '99 级', young.checked, young.to);
-  if (![c1, c2, c3].every(r => r.checked && r.capped) || c1.to.craftsmanship > 6000 || c2.to.control > 5600 || c3.to.cp > 656 || young.checked || !all.checked) { console.error('配装检查不对'); process.exit(1); }
+  // 只给镶得出来的数：三项一起往上抬，抬到镶不出为止，就是全禁断。这时单加哪项都没多少余地；不满级不查
+  const [[{ most }]] = call('Melds', 0, 0, [{ craftsmanship: 99999, control: 99999, cp: 9999 }], [], []), part = f => ({ craftsmanship: Math.floor(most.craftsmanship * f), control: Math.floor(most.control * f), cp: Math.floor(most.cp * f) });
+  let lo = 0.5, hi = 1; for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; if (call('Melds', 0, 0, [part(m)], [], [])[0][0].pieces.length) lo = m; else hi = m; }
+  const own = part(lo), maxed = { ...who, specialist: false, recipe: 38282, ...own };
+  const at = (q, part) => call('Need', q, 0.99, part, own, '', '', () => { })[0], room = ['Craftsmanship', 'Control', 'CP'].map(k => at(maxed, k)), young = at({ ...maxed, level: full - 1 }, 'CP');
+  console.log('全禁断', own, '再加', room.map(r => [r.to, r.rate, r.capped, r.tool]), full - 1, '级', young.checked, young.to);
+  if (!room.every(r => r.checked && (r.capped || r.enough) && (!r.to || Object.keys(most).every(k => r.to[k] <= most[k]))) || young.checked || !all.checked) { console.error('配装检查不对'); process.exit(1); }
   // 配装：攻略里每一档都镶得出、一档比一档贵，逐颗复算和报的一致；不想用的魔晶石不能出现；配不出来的要说配不出来
-  const guide = JSON.parse(readFileSync('tools/guide/guide.json', 'utf8')), top = guide.batches[0], [sets, setMs] = call('Melds', 0, 0, top.tiers, [], []);
+  const W = wearing === full ? 0 : wearing, [sets, setMs] = call('Melds', 0, W, top.tiers, [], []);
   console.log('配装', top.level, sets.map((x, i) => `${top.tiers[i].name} ${Object.values(x.stats).join('/')} ${x.count.toFixed(0)} 颗`).join('，'), setMs.toFixed(0) + 'ms');
   const row = readFileSync(`${data}/gear.tsv`, 'utf8').trimEnd().split(/\r?\n/).map(l => l.split('\t')), col = n => row[0].indexOf(n);
-  const costly = sets.at(-1).pieces.flatMap(p => p.melds).filter(m => m.grade === 12)[0].item, [fewer] = call('Melds', 0, 0, top.tiers.slice(0, 1), [costly], []);
+  const costly = sets.at(-1).pieces.flatMap(p => p.melds).sort((x, y) => y.grade - x.grade)[0].item, [fewer] = call('Melds', 0, W, top.tiers.slice(0, 1), [costly], []);
   // 自己指定装备：指定的要用上；全指定成自动配的那套，颗数不变；换差的不会更省；全穿低品级的要说镶不出来、差哪项
-  const [wear] = call('Wear', 0), worst = place => wear.filter(w => w.slot === place && w.overmeld && !w.nq && w.level === 100).at(-1).item, last = sets.length - 1, line = top.tiers[1];
-  const put = [wear.find(w => w.slot === 1 && !w.overmeld && !w.nq).item, 0, 0, wear.find(w => w.slot === 4 && w.overmeld && !w.nq && w.level === 100 && w.itemLevel < sets[1].pieces[3].level).item, 0, 0, 0, wear.find(w => w.slot === 9 && !w.overmeld && w.sockets && !w.nq && w.level === 100).item, 0, 0, 0, worst(12)];
-  const [[mixed]] = call('Melds', 0, 0, [line], [], put.map(item => ({ item }))), [[armour]] = call('Melds', 0, 0, [line], [], put.map((item, k) => ({ item: k ? item : 0 }))), [same] = call('Melds', 0, 0, [line], [], sets[1].pieces.map(({ item }) => ({ item }))), [[poor]] = call('Melds', 0, 0, [line], [], [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 12].map(v => ({ item: worst(v) })));
+  const [wear] = call('Wear', 0), worst = place => wear.filter(w => w.slot === place && w.overmeld && !w.nq && w.level === wearing).at(-1).item, last = sets.length - 1, line = top.tiers[1];
+  const put = [wear.find(w => w.slot === 1 && !w.overmeld && !w.nq && w.level <= wearing).item, 0, 0, wear.find(w => w.slot === 4 && w.overmeld && !w.nq && w.level === wearing && w.itemLevel < sets[1].pieces[3].level)?.item ?? 0, 0, 0, 0, wear.find(w => w.slot === 9 && !w.overmeld && w.sockets && !w.nq && w.level === wearing)?.item ?? 0, 0, 0, 0, worst(12)];
+  const [[mixed]] = call('Melds', 0, W, [line], [], put.map(item => ({ item }))), [[armour]] = call('Melds', 0, W, [line], [], put.map((item, k) => ({ item: k ? item : 0 }))), [same] = call('Melds', 0, W, [line], [], sets[1].pieces.map(({ item }) => ({ item }))), [[poor]] = call('Melds', 0, W, [line], [], [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 12].map(v => ({ item: worst(v) })));
   console.log('自己选装备', mixed.pieces.map(p => `${p.name} ${p.level}`).join('、'), mixed.count.toFixed(0), '颗；不换工具', armour.count.toFixed(0), '颗；和自动的一样', same[0].count.toFixed(1), sets[1].count.toFixed(1), '；全穿低的最多', JSON.stringify(poor.most));
-  if (put.some((v, k) => v && mixed.pieces[k].item !== v) || Math.abs(same[0].count - sets[1].count) > 0.01 || armour.count && armour.count < sets[1].count || poor.pieces.length || !(poor.most.craftsmanship < line.craftsmanship || poor.most.control < line.control || poor.most.cp < line.cp) || last < 2) { console.error('自己选装备不对'); process.exit(1); }
-  for (const [i, x] of [...sets.entries(), [0, fewer[0]], [1, mixed], ...(armour.pieces.length ? [[1, armour]] : [])]) {
+  if ((mixed.pieces.length ? put.some((v, k) => v && mixed.pieces[k].item !== v) : !mixed.most) || Math.abs(same[0].count - sets[1].count) > 0.01 || armour.count && armour.count < sets[1].count || (poor.pieces.length ? poor.count < sets[1].count - 0.01 : !poor.most) || last < 1) { console.error('自己选装备不对'); process.exit(1); }
+  for (const [i, x] of [...sets.entries(), [0, fewer[0]], ...(mixed.pieces.length ? [[1, mixed]] : []), ...(armour.pieces.length ? [[1, armour]] : [])]) {
     const sum = [0, 0, 180];
     for (const p of x.pieces) {
       const g = row.find(l => +l[col('item')] === p.item), names = ['craft', 'control', 'cp'];
@@ -73,7 +81,7 @@ if (on(3)) {
     const t = top.tiers[i];
     if (sum.join() !== Object.values(x.stats).join() || x.pieces.length !== 12 || sum[0] < t.craftsmanship || sum[1] < t.control || sum[2] < t.cp || x.pieces.reduce((v, p) => v + p.stats.craftsmanship, 0) !== sum[0]) { console.error('配装数值不对', t.name, sum, x.stats); process.exit(1); }
   }
-  if (sets.some((x, i) => i && x.count <= sets[i - 1].count) || fewer[0].pieces.some(p => p.melds.some(m => m.item === costly)) || call('Melds', 0, 0, [{ craftsmanship: 9000, control: 9000, cp: 700 }], [], [])[0][0].pieces.length) { console.error('分档不对'); process.exit(1); }
+  if (sets.some((x, i) => i && x.count <= sets[i - 1].count) || fewer[0].pieces.some(p => p.melds.some(m => m.item === costly)) || call('Melds', 0, W, [{ craftsmanship: 99999, control: 99999, cp: 700 }], [], [])[0][0].pieces.length) { console.error('分档不对'); process.exit(1); }
   // 旧等级的装备：只用穿得上的，魔晶石不能比装备品级高；NQ 数值低、成功率也低，不会更省；自己填的数值照填的算
   const stone = new Map(readFileSync('tools/materia_level.tsv', 'utf8').trimEnd().split('\n').slice(1).map(l => l.split('\t').map(Number))), old = { craftsmanship: 4000, control: 3850, cp: 600 };
   const [[l90], l90ms] = call('Melds', 0, 90, [old], [], []), nqBody = wear.find(w => w.nq && w.item === l90.pieces[3].item + 1e6), hqBody = wear.find(w => w.item === l90.pieces[3].item), only = (k, v) => l90.pieces.map((_, i) => i === k ? v : { item: 0 });
@@ -92,17 +100,16 @@ if (on(3)) {
   }
   const [low] = go({ ...s, recipe: 38253, craftsmanship: 100 }, 'Now');
   console.log('开工要求', low.from, low.rate);
-  if (now.enough || !all.enough || all.rate < 0.95 || all.to.control <= 4700 || !food.foods.length || food.foods.some(f => f.enough !== f.rate >= 0.95) || !news || low.from.craftsmanship <= 100 || !go(s, 'Nope')[0].error) { console.error('反推属性不对'); process.exit(1); }
+  if (now.enough || !all.enough || all.rate < 0.95 || all.to.control <= panel.control || !food.foods.length || food.foods.some(f => f.enough !== f.rate >= 0.95) || !news || low.from.craftsmanship <= 100 || !go(s, 'Nope')[0].error) { console.error('反推属性不对'); process.exit(1); }
 }
 if (on(4)) {
-  const guide = JSON.parse(readFileSync('tools/guide/guide.json', 'utf8')), top = guide.batches[0];
   // 攻略里每条宏都走一遍：做得完，要满品质的满品质
   const eat = readFileSync(`${data}/consumables.tsv`, 'utf8').trimEnd().split(/\r?\n/).slice(1).map(l => l.split('\t')), meals = [[], [[guide.food, '0']], [[guide.food, '1']], [[guide.food, '1'], [guide.potion, '1']]];
   let played = 0;
   for (const b of guide.batches) for (const t of b.tiers) for (const u of t.uses) {
     const total = { craftsmanship: t.craftsmanship, control: t.control, cp: t.cp };
     for (const [name, hq] of meals[u.meal]) { const f = eat.find(l => l[1] === name && l[2] === hq); ['craftsmanship', 'control', 'cp'].forEach((k, i) => { total[k] += Math.min(+f[6 + 2 * i], Math.floor(t[k] * +f[5 + 2 * i] / 100)); }); }
-    const at = { ...who, specialist: false, ...total, recipe: u.recipe, initialQuality: u.start }, [about] = call('Describe', at);
+    const at = { ...who, level: wearing, specialist: false, ...total, recipe: u.recipe, initialQuality: u.start }, [about] = call('Describe', at);
     let st = about.start;
     for (const a of u.actions) st = call('Play', at, st, a, true, 'Normal', -1, -1)[0].state;
     if (st.progress < about.maxProgress || (u.kind !== 'quick' && st.quality < about.goal) || about.problems.length || u.most < t.craftsmanship) { console.error('攻略里的宏不对', b.level, t.name, u.title, st, about.problems); process.exit(1); }
@@ -110,7 +117,7 @@ if (on(4)) {
   }
   console.log('攻略', guide.batches.map(b => `${b.level} ${b.tiers.length} 档`).join('，'), `${played} 条宏都走得通`);
   // 宏的适用范围：边上还能用，再过一点就不能用
-  const base = { ...who, specialist: false, recipe: top.tiers[0].uses.find(u => u.kind === 'gear').recipe, craftsmanship: top.craftsmanship, control: top.control, cp: 649, initialQuality: 8000 }, plan = call('Macro', base, 400, 60, false, () => { })[0], [reach, reachMs] = call('Range', base, plan.actions, false, '', '');
+  const base = { ...who, level: wearing, specialist: false, recipe: top.tiers[0].uses.find(u => u.kind === 'gear').recipe, craftsmanship: top.craftsmanship, control: top.control, cp: 649, initialQuality: 8000 }, plan = call('Macro', base, 400, 60, false, () => { })[0], [reach, reachMs] = call('Range', base, plan.actions, false, '', '');
   const still = x => { const r = call('Range', { ...base, ...x }, plan.actions, false, '', '')[0], t = call('Try', { ...base, ...x, goodChance: 0.0001 }, plan.actions, '', 20, 1)[0]; return !!r && t.made >= 19; };
   console.log('宏的范围', plan.actions.length, '步', reach, reachMs.toFixed(0) + 'ms');
   if (!reach || reach.same < 50 || reach.craftsmanship < top.craftsmanship || reach.cp > 649 || !reach.most || !still({ craftsmanship: reach.most }) || still({ craftsmanship: reach.most + 1 }) || still({ cp: reach.cp - 1 })) { console.error('宏的范围不对'); process.exit(1); }

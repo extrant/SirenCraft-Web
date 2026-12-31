@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { job } from './store';
-import { cond, nameOf, skill } from './skills';
+import { cond, iconRows, nameOf, skill } from './skills';
 import type { Condition, Info, Look, State } from './types';
 
 export const pct = (x: number, d = 0) => (x * 100).toFixed(d) + '%';
@@ -12,7 +12,7 @@ export const cx = (...x: (string | false | undefined | null)[]) => x.filter(Bool
 export function Icon({ id, size = 40, job: j }: { id: string; size?: number; job?: number }) {
   const s = skill.get(id);
   if (!s) return <span class="icon icon-none" style={{ width: px(size), height: px(size) }} />;
-  return <span class="icon" role="img" aria-label={s.name} style={{ width: px(size), height: px(size), backgroundImage: `url(${new URL(`./icons/${j ?? job.value}.webp`, document.baseURI).href})`, backgroundPosition: `${s.index % 8 / 7 * 100}% ${Math.floor(s.index / 8) / 4 * 100}%` }} />;
+  return <span class="icon" role="img" aria-label={s.name} style={{ width: px(size), height: px(size), backgroundImage: `url(${new URL(`./icons/${j ?? job.value}.webp`, document.baseURI).href})`, backgroundPosition: `${s.index % 8 / 7 * 100}% ${Math.floor(s.index / 8) / (iconRows - 1) * 100}%` }} />;
 }
 
 export const Orb = ({ c, size = 16 }: { c: Condition; size?: number }) => <i class={`orb orb-${c}`} style={{ width: px(size), height: px(size) }} aria-hidden="true" />;

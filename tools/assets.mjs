@@ -1,8 +1,13 @@
 // 把编译好的引擎和游戏数据放进 public/，两者都不进库
 import { createHash } from 'node:crypto';
+import { build } from './skills.mjs';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 const fw = 'wasm/dist/wwwroot/_framework';
 if (!existsSync(fw + '/dotnet.native.wasm')) { console.error('还没有编译引擎，先运行 npm run engine'); process.exit(1); }
+// 技能表跟着引擎和数据走；图标要联网下载，这里只查对不对得上
+const skills = build(), cells = JSON.parse(readFileSync('public/icons/made.json', 'utf8')), lines = f => readFileSync('engine/data/' + f, 'utf8').trimEnd().split(/\r?\n/).slice(1).map(l => l.split('\t'));
+const pictures = new Set(lines('action_icons.tsv').map(r => r.join()));
+if (cells.length !== skills.length || skills.some((s, i) => !s.gone && !pictures.has(cells[i]?.join()))) { console.error('技能图标和数据对不上，先运行 python -X utf8 tools/icons.py'); process.exit(1); }
 rmSync('public/engine', { recursive: true, force: true });
 mkdirSync('public/data', { recursive: true });
 for (const f of ['rlvl.tsv', 'level_adjust.tsv', 'recipes.tsv', 'items.tsv', 'consumables.tsv', 'action_ids.tsv', 'action_icons.tsv', 'actions.tsv', 'condition_odds.tsv', 'version.json']) cpSync('engine/data/' + f, 'public/data/' + f);

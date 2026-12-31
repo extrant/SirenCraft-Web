@@ -9,3 +9,4 @@ obj/
 /public/data/*
 !/public/data/levels.json
 *.user
+/.update/

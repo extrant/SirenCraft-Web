@@ -9,7 +9,7 @@ namespace SirenCraft.Web;
 /// <summary>自定义配方：直接给出制作界面上看得到的数值。</summary>
 public sealed record CustomRecipe
 {
-    public int Level { get; set; } = 100;
+    public int Level { get; set; } = Resources.TopLevel;
     public int Difficulty { get; set; }
     public int Quality { get; set; }
     public int Durability { get; set; }
@@ -38,7 +38,7 @@ public sealed record Setup
     public int Craftsmanship { get; set; }
     public int Control { get; set; }
     public int Cp { get; set; }
-    public int Level { get; set; } = 100;
+    public int Level { get; set; } = Resources.TopLevel;
     public bool Specialist { get; set; }
     public bool Manipulation { get; set; } = true;
     public bool EnhancedGood { get; set; }

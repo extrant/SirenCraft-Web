@@ -1,23 +1,13 @@
+import made from './skills.json';
 import type { Condition } from './types';
 
-/** 顺序和引擎的 CraftAction 一致，图标在雪碧图里的位置就是它 */
-type Row = [id: string, name: string, level: number, wait: number, group: Group, kind?: 'specialist' | 'mission'];
 export type Group = '推进展' | '加品质' | '增益' | '保耐久' | '其他';
-const rows: Row[] = [
-  ['BasicSynthesis', '制作', 1, 3, '推进展'], ['CarefulSynthesis', '模范制作', 62, 3, '推进展'], ['RapidSynthesis', '高速制作', 9, 3, '推进展'], ['Groundwork', '坯料制作', 72, 3, '推进展'],
-  ['IntensiveSynthesis', '集中制作', 78, 3, '推进展'], ['PrudentSynthesis', '俭约制作', 88, 3, '推进展'], ['MuscleMemory', '坚信', 54, 3, '推进展'],
-  ['BasicTouch', '加工', 5, 3, '加品质'], ['StandardTouch', '中级加工', 18, 3, '加品质'], ['AdvancedTouch', '上级加工', 68, 3, '加品质'], ['HastyTouch', '仓促', 9, 3, '加品质'], ['DaringTouch', '冒进', 96, 3, '加品质'],
-  ['PreparatoryTouch', '坯料加工', 71, 3, '加品质'], ['PreciseTouch', '集中加工', 53, 3, '加品质'], ['PrudentTouch', '俭约加工', 66, 3, '加品质'], ['TrainedFinesse', '工匠的神技', 90, 3, '加品质'],
-  ['RefinedTouch', '精炼加工', 92, 3, '加品质'], ['Reflect', '闲静', 69, 3, '加品质'], ['ByregotsBlessing', '比尔格的祝福', 50, 3, '加品质'], ['TrainedEye', '工匠的神速技巧', 80, 3, '加品质'],
-  ['DelicateSynthesis', '精密制作', 76, 3, '推进展'], ['Veneration', '崇敬', 15, 2, '增益'], ['Innovation', '改革', 26, 2, '增益'], ['GreatStrides', '阔步', 21, 2, '增益'],
-  ['WasteNot', '俭约', 15, 2, '保耐久'], ['WasteNot2', '长期俭约', 47, 2, '保耐久'], ['Manipulation', '掌握', 65, 2, '保耐久'], ['MastersMend', '精修', 7, 3, '保耐久'], ['ImmaculateMend', '巧夺天工', 98, 3, '保耐久'],
-  ['TricksOfTheTrade', '秘诀', 13, 3, '其他'], ['Observe', '观察', 13, 3, '其他'], ['FinalAppraisal', '最终确认', 42, 2, '增益'], ['TrainedPerfection', '工匠的绝技', 100, 3, '保耐久'],
-  ['CarefulObservation', '设计变动', 55, 3, '其他', 'specialist'], ['HeartAndSoul', '专心致志', 86, 3, '其他', 'specialist'], ['QuickInnovation', '快速改革', 96, 3, '增益', 'specialist'],
-  ['MaterialMiracle', '奇迹之材', 0, 2, '其他', 'mission'], ['SteadyHand', '宇宙稳手', 0, 2, '其他', 'mission'],
-];
-export interface SkillMeta { id: string; name: string; level: number; wait: number; group: Group; kind?: 'specialist' | 'mission'; index: number }
-export const skills: SkillMeta[] = rows.map(([id, name, level, wait, group, kind], index) => ({ id, name, level, wait, group, kind, index }));
+export interface SkillMeta { id: string; name: string; level: number; wait: number; group: Group; kind?: 'specialist' | 'mission'; index: number; /** 游戏里已经没有了 */ gone?: boolean }
+/** 由 tools/skills.mjs 从引擎和游戏数据生成。顺序和引擎的 CraftAction 一致，图标在雪碧图里的位置就是它 */
+export const skills: SkillMeta[] = (made as Omit<SkillMeta, 'index'>[]).map((s, index) => ({ ...s, index }));
 export const skill = new Map(skills.map(s => [s.id, s]));
+/** 雪碧图有几行，和 tools/icons.py 一致 */
+export const iconRows = Math.max(5, Math.ceil(skills.length / 8));
 export const nameOf = (id: string) => skill.get(id)?.name ?? '';
 const byName = new Map(skills.map(s => [s.name, s.id]));
 export const idOf = (name: string) => byName.get(name.trim()) ?? (skill.has(name.trim()) ? name.trim() : undefined);

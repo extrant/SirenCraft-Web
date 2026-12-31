@@ -1,7 +1,7 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals';
 import { describe, loading } from './engine';
 import type { Custom, Info, Setup, Tuning } from './types';
-import { bonus, foods, recipes, recipeLevels, type Recipe } from './data';
+import { bonus, foods, recipes, recipeLevels, topLevel, type Recipe } from './data';
 
 /** 存在本机的设置；坏掉的内容当作没有 */
 export function saved<T>(key: string, init: T): Signal<T> {
@@ -74,7 +74,7 @@ export function customize(info?: Info) {
   if (!custom.value || r) {
     customJob.value = r?.job ?? 0;
     custom.value = {
-      level: lv?.level ?? 100, difficulty: info?.maxProgress ?? 6600, quality: info?.maxQuality ?? 12000, durability: info?.maxDurability ?? 80,
+      level: lv?.level ?? topLevel.value, difficulty: info?.maxProgress ?? 6600, quality: info?.maxQuality ?? 12000, durability: info?.maxDurability ?? 80,
       progressDiv: lv?.progressDiv ?? 180, qualityDiv: lv?.qualityDiv ?? 180, progressMod: lv?.progressMod ?? 100, qualityMod: lv?.qualityMod ?? 100,
       conditions: lv?.conditions ?? 15, expert: !!r?.expert, canHq: r?.canHq ?? true, requiredQuality: r?.requiredQuality ?? 0, tiers: (info?.tiers ?? [0, 0, 0]).map(x => x / 10),
       materialMiracle: r?.missionAction === 41269 ? r.missionCharges : 0, steadyHand: r?.missionAction === 46843 ? r.missionCharges : 0,

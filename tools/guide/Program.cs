@@ -12,18 +12,22 @@ var data = new GameData(args[0]);
 var net = ValueNet.Load(Path.Combine(args[0], "solver", "expert.net"));
 var threads = args.Length > 3 ? int.Parse(args[3]) : 8;
 var only = args.Length > 4 ? int.Parse(args[4]) : 0;
-var slotOf = Slots(args[1]);
-var top = GearRange.TopLevel(data);
+var (slotOf, materiaLevels) = Items(args[1]);
+bool Batch(Recipe r) => !r.SpecialistOnly && !r.ExpertFlag && !r.Collectable && r.Mission == 0 && r.RequiredCraftsmanship > 0;
+// 刚开新等级时，满级的配方都没有开工门槛，不用配装；这时算上一个有门槛的等级，人和装备也按那个等级
+var top = data.Recipes.Values.Where(Batch).GroupBy(r => (data.RecipeLevels[r.RecipeLevel].Level, r.RequiredCraftsmanship, r.RequiredControl)).Where(g => g.Count() >= 20).Max(g => g.Key.Level);
+if (top < GearRange.TopLevel(data)) Console.WriteLine($"{GearRange.TopLevel(data)} 级还没有带开工门槛的配方，先算 {top} 级的");
 var made = data.Recipes.Values.Where(r => !r.Collectable && r.Mission == 0).GroupBy(r => r.Item).ToDictionary(g => g.Key, g => g.First());
 // 食药都挑制作力最多的，一样多的看加工精度
 Consumable Best(bool potion) => data.Consumables.Where(c => c.Hq && c.IsPotion == potion && c.CPMax > 0).OrderByDescending(c => c.CPMax).ThenByDescending(c => c.ControlMax).First();
 Consumable food = Best(false), potion = Best(true), plain = data.Consumables.First(c => c.Item == food.Item && !c.Hq);
 (Consumable? Food, Consumable? Potion)[] meals = [(null, null), (plain, null), (food, null), (food, potion)];
-var gear = GearRange.Of(data, 0, GearRange.CraftedLevel(data));
-var choices = new MeldPlan.Choices(data, 0, GearRange.CraftedLevel(data));
+var crafted = GearRange.CraftedLevel(data, 0, top);
+var gear = GearRange.Of(data, 0, crafted, top, materiaLevels);
+var choices = new MeldPlan.Choices(data, 0, crafted, level: top, materiaLevels: materiaLevels);
 var solved = new ConcurrentDictionary<(int, Stats, int), int>();
 
-var lines = data.Recipes.Values.Where(r => data.RecipeLevels[r.RecipeLevel].Level == top && !r.SpecialistOnly && !r.ExpertFlag && !r.Collectable && r.Mission == 0 && r.RequiredCraftsmanship > 0)
+var lines = data.Recipes.Values.Where(r => data.RecipeLevels[r.RecipeLevel].Level == top && Batch(r))
     .GroupBy(r => (r.RequiredCraftsmanship, r.RequiredControl)).Where(g => g.Count() >= 20).OrderByDescending(g => g.Key.RequiredCraftsmanship).ToArray();
 var all = lines.SelectMany(l => l.GroupBy(r => r.RecipeLevel).OrderByDescending(g => g.Key).Select(g => new Family(this_: g.Key, l.Key.RequiredCraftsmanship, l.Key.RequiredControl, g.ToArray(), made))).Where(f => f.Gear.Length > 0).ToArray();
 var collect = data.Recipes.Values.Where(r => r.Collectable && r.Mission == 0 && !r.ExpertFlag && !r.SpecialistOnly && r.RequiredItem == 0 && r.RequiredStatus == 0 && data.RecipeLevels[r.RecipeLevel].Level == top && r.MaterialFactor > 0)
@@ -44,7 +48,7 @@ foreach (var f in all.Take(3).Where(f => only == 0 || f.Level == only))
     }
     output.Add(new { level = f.Level, craftsmanship = f.Craftsmanship, control = f.Control, gear = f.Gear.Length, example = f.Gear[0].Name, tiers = list });
     Console.WriteLine($"{f.Level} 用时 {(DateTime.Now - started).TotalSeconds:0} 秒");
-    File.WriteAllText(args[2], JsonSerializer.Serialize(new { food = food.Name, potion = potion.Name, foodItem = food.Item, potionItem = potion.Item, batches = output }, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+    File.WriteAllText(args[2], JsonSerializer.Serialize(new { food = food.Name, potion = potion.Name, foodItem = food.Item, potionItem = potion.Item, wear = top, batches = output }, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
 }
 return;
 
@@ -266,17 +270,18 @@ Use Done(string kind, string title, Recipe r, int count, int meal, int start, Pa
 
 static string SlotName(int slot) => slot switch { 1 or 13 or 14 => "主手", 2 => "副手", 3 => "头", 4 or 15 or 16 or 19 or 20 or 21 => "身", 5 => "手", 7 or 18 => "腿", 8 => "脚", 9 => "耳坠", 10 => "项链", 11 => "手镯", 12 => "戒指", _ => "其他" };
 
-// 解包的物品表里，每件装备是哪个部位
-static Dictionary<int, int> Slots(string path)
+// 解包的物品表里，每件装备是哪个部位、每样东西的品级（魔晶石看它才知道镶不镶得上）
+static (Dictionary<int, int> Slots, Dictionary<int, int> Levels) Items(string path)
 {
-    var slots = new Dictionary<int, int>();
-    var column = -1;
+    var (slots, levels) = (new Dictionary<int, int>(), new Dictionary<int, int>());
+    var (column, level) = (-1, -1);
     foreach (var row in Rows(path))
     {
-        if (column < 0) { column = row.IndexOf("EquipSlotCategory"); continue; }
+        if (column < 0) { (column, level) = (row.IndexOf("EquipSlotCategory"), row.IndexOf("Level{Item}")); continue; }
         if (int.TryParse(row[0], out var id) && column < row.Count && int.TryParse(row[column], out var slot) && slot > 0) slots[id] = slot;
+        if (id > 0 && level < row.Count && int.TryParse(row[level], out var own)) levels[id] = own;
     }
-    return slots;
+    return (slots, levels);
 }
 
 static IEnumerable<List<string>> Rows(string path)

@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { load } from './engine';
 
 export interface Recipe {
@@ -16,6 +16,8 @@ export const foods = signal(new Map<string, Food>());
 export const itemNames = signal(new Map<number, string>());
 /** 每个等级大致的属性，不吃食药 */
 export const levels = signal<[number, number, number][]>([]);
+/** 现在的满级：有配方的最高等级 */
+export const topLevel = computed(() => [...recipes.value.values()].reduce((m, r) => Math.max(m, r.level), 0) || 100);
 /** 有概率数据的球色组合 */
 export const knownOdds = signal(new Map<number, number[]>());
 

@@ -64,6 +64,6 @@ export interface MeldSet { stats: Stat; count: number; pieces: MeldPiece[]; most
 export interface GuideUse { kind: 'material' | 'quick' | 'gear' | 'cheap' | 'collect'; title: string; recipe: number; example: string; count: number; meal: number; start: number; pads: { slots: string; items: [number, number][] }[]; actions: string[]; quality: number; most: number; /** 实时求解少垫一些也行 */ live?: { start: number; rate: number; saves: number } | null }
 export interface GuideTier extends Stat { name: string; note: string; uses: GuideUse[] }
 export interface GuideBatch { level: number; craftsmanship: number; control: number; gear: number; example: string; tiers: GuideTier[] }
-export interface Guide { food: string; potion: string; batches: GuideBatch[] }
+export interface Guide { food: string; potion: string; /** 按几级的装备算的 */ wear?: number; batches: GuideBatch[] }
 export interface NeedNews { trying: Stat; sure: boolean; games: number; reached: number; all: number }
 export interface Trial { runs: number; reached: number; made: number; broken: number; stuck: number; quality: number; worst: number; hqPercent: number; steps: number; seconds: number; spread: number[] }
